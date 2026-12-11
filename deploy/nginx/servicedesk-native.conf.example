@@ -1,0 +1,65 @@
+# Пример: задайте имя сайта, сертификат и пути. Не заменяйте настройки других сайтов.
+log_format servicedesk_native '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent';
+server {
+    listen 80;
+    server_name helpdesk.example.org;
+    return 301 https://helpdesk.example.org$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name helpdesk.example.org;
+    ssl_certificate /etc/letsencrypt/live/helpdesk.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/helpdesk.example.org/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    root /srv/servicedesk/public;
+    client_max_body_size 64m;
+    client_body_timeout 60s;
+    access_log /var/log/nginx/servicedesk_access.log servicedesk_native;
+    error_log /var/log/nginx/servicedesk_error.log;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'" always;
+    location ~ /\. { return 404; }
+    location ~* \.php(?:/|$) { return 404; }
+    location ~ ^/assets/(?:css/[A-Za-z0-9_-]+\.css|js/[A-Za-z0-9_-]+\.js)$ {
+        try_files $uri =404;
+        expires 1h;
+    }
+    # Разрешаем выдачу только поставляемой библиотеки создания QR-кодов.
+    location = /assets/js/vendor/qrcode-generator-2.0.4.js {
+        try_files $uri =404;
+        expires 1h;
+    }
+    location /assets/ { return 404; }
+    location ~* ^/api(?:/|$) { return 404; }
+    location / {
+        fastcgi_pass unix:/run/php/servicedesk.sock;
+        fastcgi_connect_timeout 5s;
+        fastcgi_send_timeout 90s;
+        fastcgi_read_timeout 90s;
+        fastcgi_param QUERY_STRING $query_string;
+        fastcgi_param REQUEST_METHOD $request_method;
+        fastcgi_param CONTENT_TYPE $content_type;
+        fastcgi_param CONTENT_LENGTH $content_length;
+        fastcgi_param SCRIPT_NAME /index.php;
+        fastcgi_param SCRIPT_FILENAME /srv/servicedesk/public/index.php;
+        fastcgi_param REQUEST_URI $request_uri;
+        fastcgi_param DOCUMENT_URI $document_uri;
+        fastcgi_param DOCUMENT_ROOT $document_root;
+        fastcgi_param SERVER_PROTOCOL $server_protocol;
+        fastcgi_param REQUEST_SCHEME https;
+        fastcgi_param HTTPS on;
+        fastcgi_param GATEWAY_INTERFACE CGI/1.1;
+        fastcgi_param SERVER_SOFTWARE nginx/$nginx_version;
+        fastcgi_param REMOTE_ADDR $remote_addr;
+        fastcgi_param REMOTE_PORT $remote_port;
+        fastcgi_param SERVER_ADDR $server_addr;
+        fastcgi_param SERVER_PORT $server_port;
+        fastcgi_param SERVER_NAME $server_name;
+        fastcgi_param REDIRECT_STATUS 200;
+        fastcgi_param HTTP_PROXY "";
+    }
+}

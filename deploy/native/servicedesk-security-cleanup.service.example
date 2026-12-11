@@ -1,0 +1,9 @@
+[Unit]
+Description=ServiceDesk authentication limit cleanup
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+UMask=0077
+ExecStart=/usr/bin/php /srv/servicedesk/bin/cleanup-security.php --apply
+TimeoutStartSec=60

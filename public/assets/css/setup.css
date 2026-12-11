@@ -1,0 +1,130 @@
+/* First-installation screen only; shared authentication styles remain intact. */
+.sd-setup-main {
+    align-items: start;
+    justify-items: center;
+    padding-block: 24px;
+}
+
+.sd-setup {
+    width: 100%;
+    max-width: 1000px;
+    padding: 24px 32px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    --setup-ok: #216e45;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .sd-setup { --setup-ok: #8ed3a8; }
+}
+:root[data-theme="dark"] .sd-setup { --setup-ok: #8ed3a8; }
+
+.sd-setup .sd-setup-heading h1 {
+    font-size: 24px;
+    margin: 0 0 8px;
+}
+
+.sd-setup .sd-setup-heading p {
+    line-height: 1.6;
+}
+
+.sd-setup .sd-setup-heading .sd-notice-error {
+    color: var(--sd-error-text);
+    margin: 0;
+}
+
+.sd-setup-section {
+    min-width: 0;
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+}
+
+.sd-setup-heading + .sd-setup-section {
+    margin-top: 16px;
+}
+
+.sd-setup-section h2 {
+    margin: 0 0 10px;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.sd-setup-checks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+    margin: 0;
+}
+
+.sd-setup-check {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+    padding: 3px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+}
+
+.sd-setup-check dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+}
+
+.sd-setup-ok { color: var(--setup-ok); }
+.sd-setup-failed { color: var(--sd-error-text); }
+
+.sd-setup .sd-setup-form {
+    margin-top: 16px;
+    gap: 16px;
+}
+
+.sd-setup-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px 24px;
+}
+
+.sd-setup-full { grid-column: 1 / -1; }
+.sd-setup-fields .sd-field input,
+.sd-setup-fields .sd-field select { height: 40px; min-height: 40px; box-sizing: border-box; }
+.sd-setup-fields small {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.sd-setup-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+}
+
+.sd-setup-actions p { font-size: 13px; }
+.sd-setup-actions .sd-button { flex: 0 0 auto; min-width: 160px; min-height: 40px; }
+.sd-setup-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 16px; }
+
+@media (max-width: 720px) {
+    .sd-setup { padding: 20px; }
+    .sd-setup-checks, .sd-setup-fields { grid-template-columns: minmax(0, 1fr); }
+    .sd-setup-actions { align-items: stretch; flex-direction: column; }
+    .sd-setup-actions .sd-button { min-width: 0; width: 100%; }
+}
+
+@media (max-width: 360px) {
+    .sd-setup { padding: 12px; }
+    .sd-setup-check { gap: 8px; }
+    .sd-setup-check dd { max-width: 100px; }
+}
+
+.sd-setup-completion { margin-top: 16px; }
+.sd-setup-completion p { margin-top: 12px; line-height: 1.6; }
+.sd-setup-completion pre { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; }

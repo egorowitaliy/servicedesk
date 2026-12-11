@@ -1,0 +1,11 @@
+/srv/servicedesk/storage/logs/auth.log {
+    su www-data www-data
+    daily
+    rotate 30
+    maxsize 10M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    create 0640 www-data www-data
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily ServiceDesk verified local backup
+
+[Timer]
+OnCalendar=*-*-* 03:22:00
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,8 @@
+[Unit]
+Description=ServiceDesk verified local SQLite and attachment backup
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/usr/bin/python3 /srv/servicedesk/bin/backup.py create --native
+TimeoutStartSec=300

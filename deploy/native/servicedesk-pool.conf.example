@@ -1,0 +1,33 @@
+; Задайте путь к экземпляру и сокет. Пример рассчитан на пользователя и группу с идентификатором 33.
+[servicedesk]
+user = www-data
+group = www-data
+listen = /run/php/servicedesk.sock
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+pm = ondemand
+pm.max_children = 4
+pm.process_idle_timeout = 20s
+pm.max_requests = 500
+clear_env = yes
+security.limit_extensions = .php
+request_terminate_timeout = 90s
+request_slowlog_timeout = 10s
+slowlog = /srv/servicedesk/storage/logs-fpm/php_slow.log
+php_admin_flag[display_errors] = off
+php_admin_flag[log_errors] = on
+php_admin_value[error_log] = /srv/servicedesk/storage/logs/php_errors.log
+php_admin_value[memory_limit] = 192M
+php_admin_flag[expose_php] = off
+php_admin_flag[enable_dl] = off
+php_admin_value[upload_max_filesize] = 10M
+php_admin_value[post_max_size] = 40M
+php_admin_value[max_file_uploads] = 21
+php_admin_value[upload_tmp_dir] = /srv/servicedesk/storage/tmp
+php_admin_value[session.name] = SDSESSID
+php_admin_value[session.save_path] = /srv/servicedesk/storage/sessions
+php_admin_flag[session.upload_progress.enabled] = off
+; Параметры безопасности и срок сеанса задаёт приложение.
+php_admin_value[session.gc_probability] = 1
+php_admin_value[session.gc_divisor] = 100

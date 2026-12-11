@@ -1,0 +1,68 @@
+# Instance-specific configuration
+/config/local.php
+/config/local/
+/deploy/local/
+.env
+.env.*
+!.env.example
+
+# Runtime data
+/storage/
+
+# Database files
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.db-wal
+*.db-shm
+
+# Secrets and certificates
+/secrets/
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Logs and backups
+*.log
+*.bak
+*.backup
+
+# Dependencies and development tools
+/vendor/
+/node_modules/
+/.idea/
+/.vscode/
+.phpunit.result.cache
+
+# OS files
+.DS_Store
+Thumbs.db
+/tools/dev/
+/docs/development/
+/.audit/
+*.tmp
+*.swp
+/config/totp.key
+/config/backup-status.json
+/config/.backup-status-*
+
+/config/maintenance.flag
+__pycache__/
+/config/.maintenance-control.lock
+
+# SQLite rollback journals and private exports
+*.sqlite-journal
+*.sqlite3-journal
+*.db-journal
+/export/
+
+/config/setup.token
+
+# Local setup and verification files
+/config/.setup-promote-*
+/config/.backup-config-*/

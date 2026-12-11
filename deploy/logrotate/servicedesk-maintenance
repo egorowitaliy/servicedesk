@@ -1,0 +1,11 @@
+/srv/servicedesk/storage/logs/security-maintenance.log {
+    su www-data www-data
+    daily
+    rotate 30
+    maxsize 10M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    create 0600 www-data www-data
+}

@@ -1,0 +1,15 @@
+.sd-totp-qr {
+    display: block;
+    box-sizing: border-box;
+    width: min(100%, 340px);
+    height: auto;
+    margin: 16px auto;
+    background: #ffffff;
+    border: 1px solid #cccccc;
+    border-radius: 3px;
+    image-rendering: pixelated;
+}
+
+.sd-totp-qr[hidden] {
+    display: none;
+}
