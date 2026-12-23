@@ -45,6 +45,7 @@ final class View
         if (!in_array($template, [
             'message',
             'login',
+            'kerberos-continue',
             'login-blocked',
             'two-factor',
             'dashboard',
@@ -55,6 +56,7 @@ final class View
             'admin-users',
             'admin-report',
             'admin-cleanup',
+            'admin-api',
             'admin-invitations',
             'admin-queues',
             'register',
@@ -70,7 +72,7 @@ final class View
         $theme = $this->theme;
         $pageTitle = $title;
         // Never show authenticated navigation on public or pending-auth pages.
-        $navigation = in_array($template, ['login','login-blocked','two-factor','register'], true)
+        $navigation = in_array($template, ['login','login-blocked','two-factor','register','kerberos-continue'], true)
             || ($template === 'security' && !empty($data['login_enrollment']))
             || ($template === 'password' && !empty($data['required']))
             || ($template === 'dashboard' && !empty($data['user']['must_change_password']))

@@ -9,6 +9,35 @@ use ServiceDesk\Core\Response;
 
 final readonly class OperationsController extends Controller
 {
+    public function adminApi(Request $request, ?array $post=null): Response
+    {
+        $actor=$this->currentUser($request,$post===null);
+        if($actor===null)return $this->redirect('/login');
+        if($this->passwordRequired($actor))return $this->redirect('/profile/password');
+        if($actor['role']!=='admin')return $this->context->view->error(403);
+        $error='';$status=200;
+        if($post!==null){
+            if(!$this->context->csrf->valid($post['_csrf']??null))return $this->context->view->error(403);
+            if(!is_string($post['admin_password']??null))return $this->context->view->error(400);
+            $this->context->session->touch();
+            $reauth=$this->context->reauth->verify($actor,$post['admin_password'],$request->ip);
+            if($reauth['status']==='expired'){$this->context->session->logout();return $this->redirect('/login');}
+            if($reauth['status']==='blocked'||$reauth['status']==='busy')return $this->context->view->error(429)->withHeader('Retry-After',(string)max(1,($reauth['blocked_until']??time()+1)-time()));
+            if($reauth['status']!=='ok'||$reauth['user_id']!==(int)$actor['id']||$reauth['auth_version']!==(int)$actor['auth_version']){$error='Неверный пароль администратора.';$status=422;}
+            else {
+                $result=$this->context->apiSettings->update($actor,$post,$this->context->apiCeiling['enabled']);
+                if($result==='forbidden')return $this->context->view->error(403);
+                if($result==='ok')return $this->redirect('/admin/api');
+                $error=$result==='conflict'?'Настройки уже изменились. Проверьте новое значение.':'Проверьте параметры и разрешение в конфигурации сервера.';
+                $status=$result==='conflict'?409:422;
+            }
+        }
+        return $this->context->view->render('REST API','admin-api',[
+            'control'=>$this->context->apiSettings->read(),'ceiling'=>$this->context->apiCeiling,
+            'csrf'=>$this->context->csrf->token(),'max_bytes'=>$this->context->passwordMaxBytes,'error'=>$error,
+        ],$status);
+    }
+
     public function adminReport(Request $request, string $kind, array $query=[]): Response
     {
         $actor=$this->currentUser($request,true);

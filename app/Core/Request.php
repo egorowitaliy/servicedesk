@@ -38,6 +38,24 @@ final readonly class Request
         );
     }
 
+    /** Only an explicit top-level browser navigation from outside the web is eligible.
+     * Missing or ambiguous Fetch Metadata is a manual-login fallback, never proof of identity.
+     */
+    public function isDirectSsoNavigation(array $server): bool
+    {
+        return $this->method === 'GET'
+            && $this->path === '/login'
+            && $this->secure
+            && ($server['QUERY_STRING'] ?? null) === 'sso=1'
+            && ($server['HTTP_SEC_FETCH_SITE'] ?? null) === 'none'
+            && ($server['HTTP_SEC_FETCH_MODE'] ?? null) === 'navigate'
+            && ($server['HTTP_SEC_FETCH_DEST'] ?? null) === 'document'
+            && ($server['HTTP_SEC_FETCH_USER'] ?? null) === '?1'
+            && !isset($server['HTTP_REFERER'])
+            && !isset($server['HTTP_SEC_PURPOSE'])
+            && !isset($server['HTTP_PURPOSE']);
+    }
+
     public function hasValidPath(): bool
     {
         if (

@@ -23,7 +23,7 @@
             <input id="login"
                    name="login"
                    type="text"
-                   maxlength="64"
+                   maxlength="<?= !empty($data['ad_login']) ? 384 : 64 ?>"
                    autocomplete="username"
                    autocapitalize="none"
                    spellcheck="false"
@@ -41,8 +41,16 @@
                    required>
         </div>
 
+        <?php if (!empty($data['ad_login'])): ?><p><?= e($t('ad.login_hint')) ?></p><?php endif; ?>
+
         <button class="sd-button" type="submit">
             <?= e($t('auth.submit')) ?>
         </button>
     </form>
+    <?php if (!empty($data['kerberos_login'])): ?>
+        <form action="/login/kerberos/start" method="post" class="sd-form sd-form-navigation"<?= !empty($data['direct_sso']) ? ' data-direct-sso="1"' : '' ?>>
+            <input type="hidden" name="_csrf" value="<?= e($data['csrf']) ?>">
+            <button type="submit" class="sd-button"><?= e($t('ad.kerberos_login')) ?></button>
+        </form>
+    <?php endif; ?>
 </section>

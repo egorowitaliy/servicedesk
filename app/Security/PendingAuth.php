@@ -31,7 +31,8 @@ final readonly class PendingAuth
         int $authVersion,
         string $purpose,
         string $host,
-        string $ip
+        string $ip,
+        ?string $kerberosGeneration = null
     ): void {
         if (
             $userId < 1
@@ -72,6 +73,7 @@ final readonly class PendingAuth
                     + $this->policy->challengeTimeout(),
             ],
         ];
+        if ($kerberosGeneration!==null) $_SESSION[self::KEY]['kerberos_generation']=$kerberosGeneration;
     }
 
     public function current(

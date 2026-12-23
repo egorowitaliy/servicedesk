@@ -20,7 +20,8 @@ final readonly class ReauthService
         private UserRepository $users,
         private LoginAttemptLock $lock,
         private AuthLog $log,
-        private int $maxPasswordBytes = 256
+        private int $maxPasswordBytes = 256,
+        private ?AdIdentityService $ad = null
     ) {
     }
 
@@ -79,6 +80,11 @@ final readonly class ReauthService
                         $password,
                         $fresh['password_hash']
                     );
+
+                if ($fresh['password_hash']===AdIdentityService::NO_LOCAL_PASSWORD || $this->ad?->mapping($id)!==null) {
+                    try {$valid=$this->ad!==null&&$this->ad->reauthenticate($id,$password,$version);}
+                    catch(AdUnavailable){return ['status'=>'busy','retry_after'=>1];}
+                }
 
                 if ($valid) {
                     $stmt = $this->pdo->prepare(

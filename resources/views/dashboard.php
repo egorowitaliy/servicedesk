@@ -1,6 +1,6 @@
 <section class="welcome sd-dashboard sd-ticket-page sd-workspace" data-ticket-summary>
     <h1><?= e($pageTitle) ?></h1>
-    <div class="sd-workspace-identity"><strong><?= e($data['user']['full_name']) ?></strong><span>Логин: <?= e($data['user']['login']) ?> · Роль: <?= e($t('role.'.$data['user']['role'])) ?></span></div>
+    <div class="sd-workspace-identity"><strong><?= e($data['user']['full_name']) ?></strong><span>Логин: <?= e($data['user']['directory_login']??$data['user']['login']) ?> · Роль: <?= e($t('role.'.$data['user']['role'])) ?></span></div>
     <?php if ((int)$data['user']['must_change_password'] === 1): ?>
     <div class="sd-notice sd-notice-error"><?= e($t('dashboard.password_change')) ?></div>
     <?php else: ?>

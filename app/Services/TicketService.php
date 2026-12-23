@@ -298,6 +298,16 @@ final readonly class TicketService
             $ticket=$this->one(self::SELECT.' WHERE t.id=?',[$id]);
             if($ticket===null || !$this->visible($actor,$ticket)) return ['status'=>'missing'];
             $actions=$this->permissions($actor,$ticket);
+            // Client context belongs to the immutable creation event, independent of history pagination.
+            $created=$this->one("SELECT new_values FROM ticket_events WHERE ticket_id=? AND type='created' ORDER BY id LIMIT 1",[$id]);
+            $client_metadata=null;
+            if($created!==null){
+                $state=json_decode($created['new_values'],true,16,JSON_THROW_ON_ERROR);
+                if(array_key_exists('client_metadata',$state)){
+                    $client_metadata=is_array($state['client_metadata'])?TicketClientContext::normalize($state['client_metadata']):null;
+                    if($client_metadata===null)throw new \RuntimeException('Invalid stored client context');
+                }
+            }
             [$messages,$message_before]=$this->historyPage($id,true,$beforeMessage);
             [$events,$event_before]=$this->historyPage($id,false,$beforeEvent);
             $historical=$beforeMessage>0||$beforeEvent>0;
@@ -314,7 +324,7 @@ final readonly class TicketService
             }
             $queues=$actions['transfer'] ? $this->queues() : [];
             $state_key=$this->stateKey($ticket,$actions);
-            return ['status'=>'ok']+compact('ticket','actions','messages','events','operators','queues','actor','state_key','historical','message_before','event_before','read_message','read_event','message_gap','event_gap');
+            return ['status'=>'ok']+compact('ticket','actions','messages','events','operators','queues','actor','state_key','historical','message_before','event_before','read_message','read_event','message_gap','event_gap','client_metadata');
         });
     }
 
@@ -413,15 +423,22 @@ final readonly class TicketService
         return ['status'=>$ticket['status'],'queue_id'=>(int)$ticket['queue_id'],'queue_name'=>$ticket['queue_name'],'operator_id'=>$ticket['operator_id']===null?null:(int)$ticket['operator_id'],'operator_name'=>$ticket['operator_name']];
     }
 
-    public function create(array $identity,array $post,array $files=[]): array
+    public function create(array $identity,array $post,array $files=[],?array $clientMetadata=null): array
     {
         $queue=AdminUserService::positiveInt($post['queue_id']??null);
         $subject=self::text($post['subject']??null,200,false);
         $body=self::text($post['body']??null,10000,true);
         $key=$post['create_key']??null;
         if($queue===null||$subject===null||$subject===''||$body===null||($body===''&&!$files)||!is_string($key)||!preg_match('/\A[a-f0-9]{64}\z/',$key)) return ['status'=>'invalid'];
-        $digest=hash('sha256',json_encode($files?[$queue,$subject,$body,AttachmentStore::signature($files)]:[$queue,$subject,$body],JSON_THROW_ON_ERROR));
-        return $this->withFiles($files,fn(array $files,bool $probe,?\stdClass $outcome)=> $this->transaction(!$probe,function()use($identity,$queue,$subject,$body,$key,$digest,$files,$probe):array {
+        if($clientMetadata!==null){
+            $clientMetadata=TicketClientContext::normalize($clientMetadata);
+            if($clientMetadata===null)return ['status'=>'invalid'];
+        }
+        // Preserve the exact digest for legacy web creations and retries.
+        $parts=$files?[$queue,$subject,$body,AttachmentStore::signature($files)]:[$queue,$subject,$body];
+        if($clientMetadata!==null)$parts[]=['source'=>'api','metadata'=>(object)$clientMetadata];
+        $digest=hash('sha256',json_encode($parts,JSON_THROW_ON_ERROR));
+        return $this->withFiles($files,fn(array $files,bool $probe,?\stdClass $outcome)=> $this->transaction(!$probe,function()use($identity,$queue,$subject,$body,$key,$digest,$files,$probe,$clientMetadata):array {
             $actor=$this->actor($identity); if($actor===null) return ['status'=>'forbidden'];
             $id=(int)$actor['id'];
             $prior=$this->one('SELECT id,create_digest FROM tickets WHERE author_id=? AND create_key=?',[$id,$key]);
@@ -436,7 +453,9 @@ final readonly class TicketService
             $this->execute('INSERT INTO ticket_messages(ticket_id,author_id,author_name_snapshot,author_role_snapshot,body,created_at) VALUES(?,?,?,?,?,?)',[$ticket,$id,$actor['full_name'],$actor['role'],$body,$now]);
             if($files)$this->attachments->persist($this->pdo,(int)$this->pdo->lastInsertId(),$files,$now);
             $fresh=$this->one(self::SELECT.' WHERE t.id=?',[$ticket]);
-            $this->event($actor,$ticket,'created',[],$this->snapshot($fresh),$now);
+            $state=$this->snapshot($fresh);
+            if($clientMetadata!==null)$state['client_metadata']=(object)$clientMetadata;
+            $this->event($actor,$ticket,'created',[],$state,$now);
             return ['status'=>'ok','id'=>$ticket];
         },$outcome));
     }

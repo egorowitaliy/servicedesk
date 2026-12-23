@@ -1,0 +1,18 @@
+[libdefaults]
+ default_realm = EXAMPLE.LOCAL
+ dns_lookup_kdc = false
+ dns_lookup_realm = false
+ dns_uri_lookup = false
+ dns_canonicalize_hostname = false
+ rdns = false
+ udp_preference_limit = 1
+ forwardable = false
+ proxiable = false
+ default_keytab_name = FILE:/run/servicedesk-kerberos/http.keytab
+[realms]
+ EXAMPLE.LOCAL = {
+  kdc = 127.0.0.1:88
+ }
+[domain_realm]
+ .example.local = EXAMPLE.LOCAL
+ example.local = EXAMPLE.LOCAL

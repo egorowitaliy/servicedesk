@@ -103,7 +103,8 @@ final readonly class Session
     public function login(
         int $userId,
         int $authVersion,
-        bool $preserveLifetime = false
+        bool $preserveLifetime = false,
+        ?string $kerberosGeneration = null
     ): void {
         if ($userId < 1 || $authVersion < 1) {
             throw new RuntimeException(
@@ -120,6 +121,7 @@ final readonly class Session
                 throw new RuntimeException('Cannot preserve unrelated session.');
             }
             $started = $_SESSION['_sd_started'];
+            $kerberosGeneration = $_SESSION['kerberos_generation'] ?? null;
         }
 
         $this->regenerate();
@@ -130,6 +132,7 @@ final readonly class Session
             'user_id' => $userId,
             'auth_version' => $authVersion,
         ];
+        if ($kerberosGeneration !== null) $_SESSION['kerberos_generation']=$kerberosGeneration;
     }
 
     public function identity(): ?array
@@ -151,7 +154,15 @@ final readonly class Session
         return [
             'user_id' => $userId,
             'auth_version' => $authVersion,
-        ];
+        ] + (array_key_exists('kerberos_generation',$_SESSION)?['kerberos_generation'=>$_SESSION['kerberos_generation']]:[]);
+    }
+
+    /** Compare the stable user/version pair without discarding SSO provenance. */
+    public function matchesIdentity(int $id, int $version): bool
+    {
+        $identity = $this->identity();
+        return $identity !== null && $identity['user_id'] === $id
+            && $identity['auth_version'] === $version;
     }
 
     public function logout(): void

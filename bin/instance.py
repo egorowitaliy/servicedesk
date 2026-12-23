@@ -93,10 +93,10 @@ def verify_payload(stage, *, allow_history=False, allow_upgrade_prefix=False):
 
 
 def version_key(version):
-    match = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:-rc([1-9]\d*))?',version)
+    match = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:-(dev|rc)([1-9]\d*))?',version)
     require(match is not None, 'Invalid snapshot version')
-    major, minor, patch, rc = match.groups()
-    return (int(major),int(minor),int(patch),rc is None,int(rc or 0))
+    major, minor, patch, phase, number = match.groups()
+    return (int(major),int(minor),int(patch),{'dev':0,'rc':1,None:2}[phase],int(number or 0))
 
 
 def provision(a):

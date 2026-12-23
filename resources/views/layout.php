@@ -12,14 +12,14 @@
     <link rel="stylesheet"
           href="/assets/css/app.css?v=<?= e(APP_VERSION) ?>-b1e1e2d51bb7">
     <link rel="stylesheet"
-          href="/assets/css/auth.css?v=<?= e(APP_VERSION) ?>-e7dd55cdca98">
+          href="/assets/css/auth.css?v=<?= e(APP_VERSION) ?>-a8cccb97246c">
 
     <script defer
             src="/assets/js/auth.js?v=<?= e(APP_VERSION) ?>"></script>
     <link rel="stylesheet"
           href="/assets/css/totp-qr.css">
-    <script defer src="/assets/js/conversations.js?v=<?= e(APP_VERSION) ?>-7a9d4a160733"></script>
-    <script defer src="/assets/js/admin-ui.js?v=<?= e(APP_VERSION) ?>-94aa4f26767f"></script>
+    <script defer src="/assets/js/conversations.js?v=<?= e(APP_VERSION) ?>-2a7ce2ca0f8a"></script>
+    <script defer src="/assets/js/admin-ui.js?v=<?= e(APP_VERSION) ?>-5ee25c9d707f"></script>
 </head>
 <body>
     <header class="site-header">
@@ -40,6 +40,7 @@
         <div class="footer-inner">
             <span>ServiceDesk v<?= e(APP_VERSION) ?></span>
 
+            <?php if ($navigation !== null): ?>
             <span>
                 <?= e($t('footer.developer')) ?>
                 <a href="<?= e($config['developer_url']) ?>"
@@ -50,6 +51,7 @@
                    target="_blank"
                    rel="noopener noreferrer"><?= e($t('footer.telegram')) ?></a>
             </span>
+            <?php endif; ?>
         </div>
     </footer>
 </body>

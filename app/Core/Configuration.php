@@ -19,7 +19,7 @@ final class Configuration
         }
         TotpUri::normalizeIssuer($c['title']);
         self::validate($c);
-        if ($c['require_https'] !== true || ($c['api']['enabled'] ?? true) !== false) throw new RuntimeException('HTTPS required; external API must remain disabled.');
+        if ($c['require_https'] !== true) throw new RuntimeException('HTTPS required.');
         if (!is_array($c['allowed_hosts']) || !$c['allowed_hosts']) throw new RuntimeException('No allowed hosts.');
         foreach ($c['allowed_hosts'] as $host) {
             if (!is_string($host) || !preg_match('/\A[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\z/', $host)) throw new RuntimeException('Invalid allowed host.');
@@ -32,8 +32,9 @@ final class Configuration
 
     public static function merge(array $defaults,array $local): array
     {
+        if (array_key_exists('ad',$local) && !is_array($local['ad'])) throw new RuntimeException('Invalid AD configuration');
         $config=array_replace($defaults,$local);
-        foreach (['database','attachments','session_security','password_security','login_security','registration_security','two_factor','api'] as $section) {
+        foreach (['database','attachments','session_security','password_security','login_security','registration_security','two_factor','api','ad'] as $section) {
             $config[$section]=array_replace($defaults[$section],$local[$section]??[]);
         }
         return $config;
@@ -41,6 +42,8 @@ final class Configuration
 
     public static function validate(array $c): void
     {
+        \ServiceDesk\Security\ApiConfig::validate($c);
+        \ServiceDesk\Security\AdConfig::validate($c);
         $locale=$c['locale'] ?? null;
         if (!is_string($locale) || !preg_match('/\A[a-z]{2}(?:-[A-Z]{2})?\z/', $locale)
             || !is_readable(APP_ROOT.'/resources/lang/'.$locale.'/messages.php')) throw new RuntimeException('Invalid locale');

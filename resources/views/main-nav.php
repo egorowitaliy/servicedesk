@@ -1,4 +1,4 @@
-<?php $activePath=$navigation['path']; $adminLinks=['/admin/users'=>'Пользователи','/admin/queues'=>'Очереди','/admin/invitations'=>'Приглашения','/admin/audit'=>'Журнал действий','/admin/statistics'=>'Статистика','/admin/maintenance'=>'Обслуживание']; ?>
+<?php $activePath=$navigation['path']; $adminLinks=['/admin/users'=>'Пользователи','/admin/queues'=>'Очереди','/admin/invitations'=>'Приглашения','/admin/audit'=>'Журнал действий','/admin/statistics'=>'Статистика','/admin/maintenance'=>'Обслуживание','/admin/api'=>'API']; ?>
 <nav class="sd-main-nav" aria-label="Основная навигация">
     <a href="/"<?= $activePath==='/'?' aria-current="page"':'' ?>>Главная</a>
     <a href="/tickets"<?= str_starts_with($activePath,'/tickets')?' aria-current="page"':'' ?>>Заявки</a>

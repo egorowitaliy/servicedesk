@@ -17,7 +17,7 @@ final readonly class InvitationFlash
 
     private function matches(array $actor): bool
     {
-        return $this->session->identity() === ['user_id' => (int)$actor['id'], 'auth_version' => (int)$actor['auth_version']];
+        return $this->session->matchesIdentity((int)$actor['id'], (int)$actor['auth_version']);
     }
 
     private function context(array $actor, string $host): string

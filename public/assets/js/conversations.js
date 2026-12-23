@@ -56,7 +56,7 @@
         controls();
     }
     function appendMessage(row,older=false) {
-        const own = String(row.author_id) === chat.dataset.userId;
+        const own = (String(row.author_id) === chat.dataset.authorId) === (chat.dataset.userId === chat.dataset.authorId);
         const el = make('article', undefined, 'sd-ticket-message' + (own ? ' sd-message-own' : ''));
         el.dataset.messageId = String(row.id);
         const head = make('header'); head.append(make('strong', row.author_name_snapshot), document.createTextNode(' · ' + row.role_label + ' · ' + row.date));

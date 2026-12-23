@@ -26,7 +26,7 @@ final readonly class RecoveryFlash
     public function put(int $id, int $version, string $host, array $codes): void
     {
         $this->session->start();
-        if ($this->session->identity() !== ['user_id' => $id, 'auth_version' => $version]) {
+        if (!$this->session->matchesIdentity($id, $version)) {
             throw new RuntimeException('Invalid recovery flash identity.');
         }
         $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
@@ -41,7 +41,7 @@ final readonly class RecoveryFlash
         $this->session->start();
         $value = $_SESSION[self::KEY] ?? null;
         unset($_SESSION[self::KEY]);
-        if (!is_string($value) || $this->session->identity() !== ['user_id' => $id, 'auth_version' => $version]) {
+        if (!is_string($value) || !$this->session->matchesIdentity($id, $version)) {
             return null;
         }
         $binary = base64_decode($value, true);

@@ -112,7 +112,7 @@ final readonly class AdminController extends Controller
         return $this->queuesPage($actor, $id, 'queue.' . $result['status'], in_array($result['status'], ['conflict','open_tickets'], true) ? 409 : 422);
     }
 
-    private function invitationsPage(Request $request, array $actor, int $page, ?int $id, string $error = '', int $status = 200, bool $showFlash = false): Response
+    private function invitationsPage(Request $request, array $actor, int $page, ?int $id, string $error = '', int $status = 200, bool $showFlash = false, bool $settingsError = false): Response
     {
         $listing = $this->context->invitations->listing($actor, $page, $id);
         if ($listing['status'] === 'forbidden') return $this->context->view->error(403);
@@ -121,6 +121,7 @@ final readonly class AdminController extends Controller
         $token = $showFlash ? $this->context->invitationFlash->take($actor, $request->host, $id) : null;
         return $this->context->view->render($this->context->view->translate('invite.title'), 'admin-invitations', $listing + [
             'csrf' => $this->context->csrf->token(), 'error' => $error,
+            'settings_error' => $settingsError,
             'link' => $token === null ? null : ($request->secure ? 'https://' : 'http://') . $request->host . '/register#token=' . $token,
             'max_bytes' => $this->context->passwordMaxBytes,
         ], $status);
@@ -145,14 +146,16 @@ final readonly class AdminController extends Controller
             $this->context->session->logout();
             return $this->redirect('/login');
         }
-        if ($reauth['status'] === 'blocked') return $this->invitationsPage($request, $actor, $page, $id, 'security.reauth_blocked', 429)->withHeader('Retry-After', (string)max(1, $reauth['blocked_until'] - time()));
-        if ($reauth['status'] === 'busy') return $this->invitationsPage($request, $actor, $page, $id, 'auth.busy', 429)->withHeader('Retry-After', '1');
-        if ($reauth['status'] !== 'ok' || $reauth['user_id'] !== (int)$actor['id'] || $reauth['auth_version'] !== (int)$actor['auth_version']) return $this->invitationsPage($request, $actor, $page, $id, 'security.password_invalid', 422);
+        if ($reauth['status'] === 'blocked') return $this->invitationsPage($request, $actor, $page, $id, 'security.reauth_blocked', 429, settingsError: ($post['operation'] ?? null) === 'set_max_days')->withHeader('Retry-After', (string)max(1, $reauth['blocked_until'] - time()));
+        if ($reauth['status'] === 'busy') return $this->invitationsPage($request, $actor, $page, $id, 'auth.busy', 429, settingsError: ($post['operation'] ?? null) === 'set_max_days')->withHeader('Retry-After', '1');
+        if ($reauth['status'] !== 'ok' || $reauth['user_id'] !== (int)$actor['id'] || $reauth['auth_version'] !== (int)$actor['auth_version']) return $this->invitationsPage($request, $actor, $page, $id, 'security.password_invalid', 422, settingsError: ($post['operation'] ?? null) === 'set_max_days');
         $result = $this->context->invitations->mutate($actor, $post);
         if ($result['status'] === 'forbidden') return $this->context->view->error(403);
         if ($result['status'] === 'missing') return $this->context->view->error(404);
-        if ($result['status'] === 'busy') return $this->invitationsPage($request, $actor, $page, $id, 'auth.busy', 429)->withHeader('Retry-After', '1');
-        if ($result['status'] !== 'ok') return $this->invitationsPage($request, $actor, $page, $id, 'invite.invalid', 422);
+        if ($result['status'] === 'busy') return $this->invitationsPage($request, $actor, $page, $id, 'auth.busy', 429, settingsError: ($post['operation'] ?? null) === 'set_max_days')->withHeader('Retry-After', '1');
+        if ($result['status'] === 'conflict') return $this->invitationsPage($request, $actor, $page, $id, 'invite.settings_conflict', 409, settingsError: true);
+        if ($result['status'] !== 'ok') return $this->invitationsPage($request, $actor, $page, $id, 'invite.invalid', 422, settingsError: ($post['operation'] ?? null) === 'set_max_days');
+        if (($post['operation'] ?? null) === 'set_max_days') return $this->redirect('/admin/invitations');
         if (isset($result['token'])) $this->context->invitationFlash->put($actor, $request->host, $result['id'], $result['token']);
         return $this->redirect('/admin/invitations?id=' . $result['id']);
     }

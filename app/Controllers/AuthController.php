@@ -25,7 +25,7 @@ final readonly class AuthController extends Controller
             return $this->blocked($until);
         }
 
-        $user = $this->context->auth->currentUser($identity);
+        $user = $this->context->auth->currentUser($identity,$request);
 
         if ($user === null) {
             $this->context->session->logout();
@@ -58,7 +58,8 @@ final readonly class AuthController extends Controller
             $enabled,
             $method,
             $request->host,
-            $request->ip
+            $request->ip,
+            kerberosGeneration: $identity['kerberos_generation']??null
         );
 
         $until = $this->context->ipBan->blockedUntil($request->ip);
@@ -127,7 +128,9 @@ final readonly class AuthController extends Controller
     private function form(
         string $error = '',
         ?int $remaining = null,
-        int $status = 200
+        int $status = 200,
+        ?Request $request = null,
+        bool $directSso = false
     ): Response {
         return $this->context->view->render(
             $this->context->view->translate('auth.title'),
@@ -136,6 +139,9 @@ final readonly class AuthController extends Controller
                 'csrf' => $this->context->csrf->token(),
                 'error' => $error,
                 'remaining' => $remaining,
+                'ad_login' => $this->context->ad->enabledFor($request),
+                'kerberos_login' => $this->context->ad->kerberosGeneration($request)!==null,
+                'direct_sso' => $directSso && $this->context->ad->kerberosGeneration($request)!==null,
             ],
             $status
         );
@@ -156,7 +162,7 @@ final readonly class AuthController extends Controller
         );
     }
 
-    public function showLogin(Request $request): Response
+    public function showLogin(Request $request, bool $directSso = false): Response
     {
         $until = $this->context->ipBan->blockedUntil($request->ip);
 
@@ -174,7 +180,7 @@ final readonly class AuthController extends Controller
             return $this->redirect('/login/totp');
         }
 
-        return $this->form();
+        return $this->form(request: $request, directSso: $directSso);
     }
 
     public function login(
@@ -202,69 +208,12 @@ final readonly class AuthController extends Controller
             return $this->context->view->error(400);
         }
 
+        unset($_SESSION['_sd_kerberos_start']);
         $result = $this->context->auth->authenticate(
-            $request->ip, $login, $password
+            $request->ip, $login, $password, $request
         );
 
-        if ($result['status'] === 'ok') {
-            $until = $this->context->ipBan->blockedUntil($request->ip);
-
-            if ($until > 0) {
-                return $this->blocked($until);
-            }
-
-            $user = $this->context->auth->currentUser($result);
-
-            if ($user === null) {
-                return $this->redirect('/login');
-            }
-
-            $id = (int) $user['id'];
-            $version = (int) $user['auth_version'];
-
-            $enabled = $this->context->twoFactor->isEnabled(
-                $id, $version
-            );
-
-            if ($enabled === null) {
-                return $this->redirect('/login');
-            }
-
-            $decision = $this->context->policy->decision(
-                $user['role'],
-                $enabled,
-                $request->ip
-            );
-
-            if ($decision === 'password_only') {
-                return $this->finish(
-                    $request, $result, 'password'
-                );
-            }
-
-            if ($decision === 'trusted_network') {
-                return $this->finish(
-                    $request, $result, 'trusted_network'
-                );
-            }
-
-            if ($decision === 'enroll') {
-                $this->context->pending->begin($id, $version, 'enroll', $request->host, $request->ip);
-                $this->context->setup->begin($id, $version, $request->host, $request->ip,
-                    $this->context->policy->challengeTimeout());
-                return $this->redirect('/login/totp');
-            }
-
-            $this->context->pending->begin(
-                $id,
-                $version,
-                'challenge',
-                $request->host,
-                $request->ip
-            );
-
-            return $this->redirect('/login/totp');
-        }
+        if ($result['status'] === 'ok') return $this->afterProof($request,$result);
 
         if ($result['status'] === 'blocked') {
             return $this->blockedResult($request, $result);
@@ -278,7 +227,7 @@ final readonly class AuthController extends Controller
 
         if ($result['status'] === 'busy') {
             return $this->form(
-                'auth.busy', null, 429
+                'auth.busy', null, 429, $request
             )->withHeader(
                 'Retry-After',
                 (string) $result['retry_after']
@@ -288,8 +237,110 @@ final readonly class AuthController extends Controller
         return $this->form(
             'auth.invalid',
             $result['remaining'],
-            422
+            422, $request
         );
+    }
+
+    private function afterProof(Request $request,array $result):Response
+    {
+        $until = $this->context->ipBan->blockedUntil($request->ip);
+
+        if ($until > 0) {
+            return $this->blocked($until);
+        }
+
+        $user = $this->context->auth->currentUser($result,$request);
+
+        if ($user === null) {
+            return $this->redirect('/login');
+        }
+
+        $id = (int) $user['id'];
+        $version = (int) $user['auth_version'];
+
+        $enabled = $this->context->twoFactor->isEnabled(
+            $id, $version
+        );
+
+        if ($enabled === null) {
+            return $this->redirect('/login');
+        }
+
+        $decision = $this->context->policy->decision(
+            $user['role'],
+            $enabled,
+            $request->ip
+        );
+
+        if ($decision === 'password_only') {
+            return $this->finish(
+                $request, $result, 'password'
+            );
+        }
+
+        if ($decision === 'trusted_network') {
+            return $this->finish(
+                $request, $result, 'trusted_network'
+            );
+        }
+
+        if ($decision === 'enroll') {
+            $this->context->pending->begin($id, $version, 'enroll', $request->host, $request->ip, $result['kerberos_generation']??null);
+            $this->context->setup->begin($id, $version, $request->host, $request->ip,
+                $this->context->policy->challengeTimeout());
+            return $this->redirect('/login/totp');
+        }
+
+        $this->context->pending->begin(
+            $id,
+            $version,
+            'challenge',
+            $request->host,
+            $request->ip,
+            $result['kerberos_generation']??null
+        );
+
+        return $this->redirect('/login/totp');
+    }
+
+    public function kerberosStart(Request $request,array $post):Response
+    {
+        $generation=$this->context->ad->kerberosGeneration($request);
+        if($generation===null)return $this->context->view->error(404);
+        $until=$this->context->ipBan->blockedUntil($request->ip);
+        if($until>0)return $this->blocked($until);
+        if(!$this->context->csrf->valid($post['_csrf']??null))return $this->context->view->error(403);
+        if($this->currentUser($request)!==null)return $this->redirect('/');
+        if($this->context->pending->current($request->host,$request->ip)!==null)return $this->redirect('/login/totp');
+        $this->context->session->start();
+        $_SESSION['_sd_kerberos_start']=['host'=>$request->host,'ip'=>$request->ip,'until'=>time()+120,'generation'=>$generation];
+        return $this->redirect('/login/kerberos');
+    }
+    public function kerberos(Request $request,mixed $authorization):Response
+    {
+        $generation=$this->context->ad->kerberosGeneration($request);
+        if($generation===null)return $this->context->view->error(404);
+        $until=$this->context->ipBan->blockedUntil($request->ip);
+        if($until>0)return $this->blocked($until);
+        if($this->currentUser($request)!==null)return $this->redirect('/');
+        if($this->context->pending->current($request->host,$request->ip)!==null)return $this->redirect('/login/totp');
+        $s=$_SESSION['_sd_kerberos_start']??null;
+        if(!is_array($s)||($s['host']??null)!==$request->host||($s['ip']??null)!==$request->ip||($s['generation']??null)!==$generation||!is_int($s['until']??null)||$s['until']<=time()){
+            unset($_SESSION['_sd_kerberos_start']);return $this->redirect('/login');
+        }
+        if($authorization===null||$authorization==='')return $this->form('ad.kerberos_unavailable',null,401,$request)->withHeader('WWW-Authenticate','Negotiate');
+        unset($_SESSION['_sd_kerberos_start']);
+        $result=$this->context->auth->authenticateKerberos($request,$authorization);
+        if($result['status']==='blocked')return $this->blockedResult($request,$result);
+        if($result['status']==='busy')return $this->form('auth.busy',null,429,$request)->withHeader('Retry-After','1');
+        if($result['status']!=='ok')return $this->form('ad.kerberos_invalid',$result['remaining']??null,422,$request);
+        $response=$this->afterProof($request,$result);
+        $target=$response->headers['Location']??null;
+        if($response->status===303&&in_array($target,['/','/login/totp','/login'],true)){
+            // A 2xx final Negotiate response is required for mutual authentication.
+            $response=$this->context->view->render($this->context->view->translate('ad.kerberos_continue'),'kerberos-continue',['target'=>$target])->withHeader('Refresh','0; url='.$target);
+        }
+        return $response->withHeader('WWW-Authenticate','Negotiate '.$result['negotiate_reply']);
     }
 
     public function challenge(
@@ -311,7 +362,7 @@ final readonly class AuthController extends Controller
             return $this->redirect('/login');
         }
 
-        $user = $this->context->auth->currentUser($state);
+        $user = $this->context->auth->currentUser($state,$request);
 
         if ($state['purpose'] === 'enroll') {
             return $this->requiredEnrollment($request, $state, $user, $post);
@@ -425,7 +476,8 @@ final readonly class AuthController extends Controller
         $form = fn(string $error = '', int $status = 200): Response => $this->context->view->render(
             $this->context->view->translate('totp.title'), 'security', [
                 'login_enrollment' => true, 'available' => true, 'enabled' => false,
-                'secret' => $secret, 'account' => $user['login'],
+                'secret' => $secret, 'account' => $user['directory_login'] ?? $user['login'],
+                'ad_managed' => ($user['auth_source'] ?? null) === 'ad',
                 'csrf' => $this->context->csrf->token(), 'error' => $error,
             ], $status
         );
@@ -444,7 +496,7 @@ final readonly class AuthController extends Controller
             $this->context->setup->cancel();
             return $this->finish($request, [
                 'user_id' => $id, 'auth_version' => $result['auth_version'],
-            ], 'two_factor', $result['recovery_codes']);
+            ] + array_intersect_key($state,['kerberos_generation'=>true]), 'two_factor', $result['recovery_codes']);
         }
         if ($result['status'] === 'expired') {
             $this->context->pending->cancel();

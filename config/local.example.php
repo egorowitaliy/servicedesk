@@ -47,6 +47,17 @@ return [
         'trusted_networks' => [],
     ],
 
+    // Необязательная интеграция Active Directory. Только корневой конфиг.
+    // Полный пример и ограничения: docs/ACTIVE-DIRECTORY.md.
+    'ad' => [
+        'enabled' => false,
+        'password_login_enabled' => false,
+        // SSO: separate opt-in, exact internal host and random 32-hex generation.
+        'kerberos_enabled' => false,
+        'kerberos_host' => '',
+        'kerberos_generation' => '',
+    ],
+
     // null разрешает вход с любого адреса; при необходимости задайте список CIDR.
     'web_auth_allowed_networks' => null,
 

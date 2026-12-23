@@ -37,9 +37,12 @@ use ServiceDesk\Services\TwoFactorService;
 final readonly class ControllerContext
 {
     public bool $edgeBanEvents;
+    public \ServiceDesk\Services\ApiSettings $apiSettings;
+    public array $apiCeiling;
     public Session $session;
     public Csrf $csrf;
     public AuthService $auth;
+    public \ServiceDesk\Services\AdIdentityService $ad;
     public LoginIpBan $ipBan;
     public ReauthService $reauth;
     public UserRepository $users;
@@ -73,6 +76,8 @@ final readonly class ControllerContext
             ($config['edge_ban_events'] ?? false) === true;
 
         $pdo = Database::connect($config['database']);
+        $this->apiSettings = new \ServiceDesk\Services\ApiSettings($pdo);
+        $this->apiCeiling = \ServiceDesk\Security\ApiConfig::validate($config);
         $this->ipBan = new LoginIpBan($pdo);
 
         $this->session = new Session(
@@ -89,6 +94,8 @@ final readonly class ControllerContext
         $this->recoveryFlash = new RecoveryFlash($this->session, $key);
 
         $this->users = new UserRepository($pdo);
+        $adConfig = \ServiceDesk\Security\AdConfig::validate($config);
+        $this->ad = new \ServiceDesk\Services\AdIdentityService($pdo,$adConfig,new \ServiceDesk\Services\LdapDirectory($adConfig));
 
         $this->log = new AuthLog(
             APP_ROOT . '/storage/logs/auth.log'
@@ -145,7 +152,8 @@ final readonly class ControllerContext
                 APP_ROOT . '/storage/cache/login-locks'
             ),
             $this->log,
-            $config['password_security']['max_bytes']
+            $config['password_security']['max_bytes'],
+            $this->ad
         );
 
         $passwords = new Passwords($config['password_security']);
@@ -174,7 +182,8 @@ final readonly class ControllerContext
             $this->log,
             new AccountThrottle(
                 $pdo, $config['login_security']
-            )
+            ),
+            $this->ad
         );
     }
 }

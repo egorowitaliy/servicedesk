@@ -56,7 +56,8 @@ final readonly class SecurityController extends Controller
                 'available' => $available,
                 'enabled' => $enabled,
                 'secret' => $secret,
-                'account' => $user['login'],
+                'account' => $user['directory_login']??$user['login'],
+                'ad_managed' => ($user['auth_source']??null)==='ad',
                 'remaining_codes' => $enabled
                     ? $this->context->twoFactor->remainingCodes($id, $version)
                     : 0,
@@ -273,7 +274,7 @@ final readonly class SecurityController extends Controller
         $fresh = $this->context->auth->currentUser([
             'user_id' => $id,
             'auth_version' => $newVersion,
-        ]);
+        ],$request);
 
         if ($fresh === null) {
             $this->context->session->logout();
@@ -430,7 +431,7 @@ final readonly class SecurityController extends Controller
         $fresh = $this->context->auth->currentUser([
             'user_id' => $id,
             'auth_version' => $newVersion,
-        ]);
+        ],$request);
 
         if ($fresh === null) {
             $this->context->session->logout();
@@ -468,6 +469,7 @@ final readonly class SecurityController extends Controller
         if ($user === null) {
             return $this->redirect('/login');
         }
+        if (($user['auth_source']??null)==='ad') return $post===null?$this->redirect('/security'):$this->context->view->error(403);
         if ($post === null) {
             return $this->passwordPage($user);
         }

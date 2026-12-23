@@ -22,6 +22,24 @@ final readonly class InvitationService
         }
     }
 
+    public const DEFAULT_MAX_DAYS = 30;
+    public const MAX_DAYS = 3650;
+    public const MAX_DAYS_KEY = 'invitations.max_days';
+
+    public static function readMaxDays(PDO $pdo): int
+    {
+        $stmt = $pdo->prepare('SELECT value_json FROM settings WHERE key = ?');
+        $stmt->execute([self::MAX_DAYS_KEY]);
+        $raw = $stmt->fetchColumn();
+        if ($raw === false) return self::DEFAULT_MAX_DAYS;
+        try { $days = json_decode((string)$raw, true, 16, JSON_THROW_ON_ERROR); }
+        catch (\JsonException) { throw new \RuntimeException('Invalid invitation lifetime setting'); }
+        if (!is_int($days) || $days < 1 || $days > self::MAX_DAYS) {
+            throw new \RuntimeException('Invalid invitation lifetime setting');
+        }
+        return $days;
+    }
+
     private function one(string $sql, array $params): ?array
     {
         $stmt = $this->pdo->prepare($sql);
@@ -77,26 +95,41 @@ final readonly class InvitationService
                 $stmt->execute([$id]);
                 $events = $stmt->fetchAll(PDO::FETCH_ASSOC);
             }
-            return ['status' => 'ok'] + compact('rows', 'selected', 'history', 'events', 'page', 'pages');
+            return ['status' => 'ok', 'max_days' => self::readMaxDays($this->pdo)] + compact('rows', 'selected', 'history', 'events', 'page', 'pages');
         }, false);
     }
 
     public function mutate(array $actor, array $post, ?int $now = null): array
     {
         $op = $post['operation'] ?? null;
-        $hours = $max = $id = null;
+        $hours = $max = $id = $days = $expectedDays = null;
         if ($op === 'create') {
             $hours = AdminUserService::positiveInt($post['hours'] ?? '24');
             $max = AdminUserService::positiveInt($post['max_uses'] ?? '1');
-            if ($hours === null || $hours > 720 || $max === null || $max > 100) return ['status' => 'invalid'];
+            if ($hours === null || $hours > self::MAX_DAYS * 24 || $max === null || $max > 100) return ['status' => 'invalid'];
+        } elseif ($op === 'set_max_days') {
+            $days = AdminUserService::positiveInt($post['max_days'] ?? null);
+            $expectedDays = AdminUserService::positiveInt($post['expected_max_days'] ?? null);
+            if ($days === null || $days > self::MAX_DAYS || $expectedDays === null || $expectedDays > self::MAX_DAYS) return ['status' => 'invalid'];
         } elseif ($op === 'revoke') {
             $id = AdminUserService::positiveInt($post['id'] ?? null);
             if ($id === null) return ['status' => 'invalid'];
         } else return ['status' => 'invalid'];
-        return $this->transaction(function () use ($actor, $op, $now, $hours, $max, $id): array {
+        return $this->transaction(function () use ($actor, $op, $now, $hours, $max, $id, $days, $expectedDays): array {
             if (!$this->allowed($actor)) return ['status' => 'forbidden'];
             $now ??= time();
+            if ($op === 'set_max_days') {
+                $old = self::readMaxDays($this->pdo);
+                if ($old !== $expectedDays) return ['status' => 'conflict'];
+                if ($old === $days) return ['status' => 'ok'];
+                $stmt = $this->pdo->prepare('INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at, updated_by=excluded.updated_by');
+                $stmt->execute([self::MAX_DAYS_KEY, json_encode($days, JSON_THROW_ON_ERROR), $now, (int)$actor['id']]);
+                $stmt = $this->pdo->prepare("INSERT INTO audit_log (actor_id, action, target_type, target_id, safe_details, created_at, request_id) VALUES (?, 'invitation.lifetime', 'settings', 1, ?, ?, ?)");
+                $stmt->execute([(int)$actor['id'], json_encode(['target_name' => 'Срок действия приглашений', 'old_max_days' => $old, 'new_max_days' => $days], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $now, RequestId::current()]);
+                return ['status' => 'ok'];
+            }
             if ($op === 'create') {
+                if ($hours > self::readMaxDays($this->pdo) * 24) return ['status' => 'invalid'];
                 $token = bin2hex(random_bytes(32));
                 $expires = $now + $hours * 3600;
                 $stmt = $this->pdo->prepare('INSERT INTO invitations (token_hash, created_by, created_at, expires_at, max_uses) VALUES (?, ?, ?, ?, ?)');

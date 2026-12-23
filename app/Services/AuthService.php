@@ -19,7 +19,8 @@ final readonly class AuthService
         private LoginThrottle $throttle,
         private LoginAttemptLock $lock,
         private AuthLog $log,
-        private AccountThrottle $accountThrottle
+        private AccountThrottle $accountThrottle,
+        private ?AdIdentityService $ad = null
     ) {
     }
 
@@ -34,15 +35,19 @@ final readonly class AuthService
     public function authenticate(
         string $ip,
         string $login,
-        string $password
+        string $password,
+        ?\ServiceDesk\Core\Request $request = null
     ): array {
         $ip = LoginThrottle::normalizeIp($ip);
-        $login = strtolower(trim($login));
+        $rawLogin = trim($login);
+        $domainLogin = str_contains($rawLogin,'@');
+        $principal = $domainLogin ? $this->ad?->principal($rawLogin) : null;
+        $login = $domainLogin ? 'ad-'.substr(hash('sha256',$principal??$rawLogin),0,60) : strtolower($rawLogin);
 
         try {
         $result = $this->lock->run(
             $ip,
-            function () use ($ip, $login, $password): array {
+            function () use ($ip, $login, $password, $domainLogin, $principal, $request): array {
                 $until = $this->throttle->blockedUntil($ip);
 
                 if ($until > 0) {
@@ -52,6 +57,10 @@ final readonly class AuthService
                     ];
                 }
 
+                if ($domainLogin && ($principal===null || !$this->ad?->enabledFor($request))) {
+                    $this->passwords->burnDummy($password);
+                    return $this->failure($ip);
+                }
                 if (!UserRepository::validLogin($login)) {
                     $this->passwords->burnDummy($password);
 
@@ -60,11 +69,9 @@ final readonly class AuthService
 
                 return $this->lock->runAccount(
                     $login,
-                    fn(): array => $this->attempt(
-                        $ip,
-                        $login,
-                        $password
-                    )
+                    fn(): array => $domainLogin
+                        ? $this->attemptAd($ip,$login,$principal,$password,$request)
+                        : $this->attempt($ip,$login,$password)
                 ) ?? $this->busy();
             }
         );
@@ -74,6 +81,40 @@ final readonly class AuthService
             if (in_array(((int)($e->errorInfo[1]??0))&255,[5,6],true)) return $this->busy();
             throw $e;
         }
+    }
+
+    public function authenticateKerberos(\ServiceDesk\Core\Request $request,mixed $authorization):array
+    {
+        $ip=LoginThrottle::normalizeIp($request->ip);
+        if($this->ad?->kerberosGeneration($request)===null)return ['status'=>'invalid'];
+        try {
+            return $this->lock->run($ip,function()use($request,$authorization,$ip){
+                $until=$this->throttle->blockedUntil($ip);
+                if($until>0)return ['status'=>'blocked','blocked_until'=>$until];
+                try {$proof=(new \ServiceDesk\Security\KerberosAcceptor())->accept($request,$authorization);}
+                catch(AdUnavailable){return $this->busy();}
+                if($proof===null)return $this->failure($ip);
+                // The verified SID, not the presented account name, is the identity.
+                try {$identity=$this->ad->kerberosIdentity($proof,$request);}
+                catch(AdUnavailable){return $this->busy();}
+                if($identity===null)return $this->failure($ip);
+                if(!$this->throttle->acceptSuccess($ip))return ['status'=>'blocked','blocked_until'=>$this->throttle->blockedUntil($ip)];
+                $this->log->write('KERBEROS_ACCEPTED',$ip,$identity['user_id']);
+                return ['status'=>'ok','negotiate_reply'=>$proof['reply']]+$identity;
+            })??$this->busy();
+        }catch(\PDOException $e){if(in_array(((int)($e->errorInfo[1]??0))&255,[5,6],true))return $this->busy();throw $e;}
+    }
+
+    private function attemptAd(string $ip,string $key,string $principal,string $password,?\ServiceDesk\Core\Request $request): array
+    {
+        if ($this->accountThrottle->blockedUntil($key)>0) return $this->failure($ip);
+        try {$identity=$this->ad?->authenticate($principal,$password,$request);}
+        catch(AdUnavailable){return $this->busy();}
+        if($identity===null){$this->passwords->burnDummy($password);return $this->failure($ip,$key);}
+        if(!$this->throttle->acceptSuccess($ip))return ['status'=>'blocked','blocked_until'=>$this->throttle->blockedUntil($ip)];
+        $this->accountThrottle->clear($key);
+        $this->log->write('PASSWORD_ACCEPTED',$ip,$identity['user_id']);
+        return ['status'=>'ok']+$identity;
     }
 
     private function attempt(
@@ -93,6 +134,9 @@ final readonly class AuthService
             return $this->failure($ip, $login);
         }
         $hash = $user['password_hash'];
+        if ($hash===AdIdentityService::NO_LOCAL_PASSWORD || $this->ad?->mapping((int)$user['id'])!==null) {
+            $this->passwords->burnDummy($password);return $this->failure($ip,$login);
+        }
 
         $verified = $this->passwords->verify(
             $password,
@@ -167,15 +211,20 @@ final readonly class AuthService
         return $this->throttle->blockedUntil($ip);
     }
 
-    public function currentUser(?array $identity): ?array
+    public function currentUser(?array $identity, ?\ServiceDesk\Core\Request $request = null): ?array
     {
         if ($identity === null) {
             return null;
         }
 
-        return $this->users->findIdentity(
-            $identity['user_id'],
-            $identity['auth_version']
-        );
+        if(array_key_exists('kerberos_generation',$identity)){
+            $generation=$this->ad?->kerberosGeneration($request);
+            if($generation===null||!is_string($identity['kerberos_generation'])||!hash_equals($generation,$identity['kerberos_generation']))return null;
+        }
+        $user=$this->users->findIdentity($identity['user_id'],$identity['auth_version']);
+        if($user===null)return null;
+        $user=$this->ad===null?$user:$this->ad->current($user,$request);
+        if(array_key_exists('kerberos_generation',$identity)&&($user['auth_source']??null)!=='ad')return null;
+        return $user;
     }
 }

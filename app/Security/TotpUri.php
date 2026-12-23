@@ -23,12 +23,17 @@ final class TotpUri
     public static function build(
         string $issuer,
         string $login,
-        string $secret
+        string $secret,
+        ?string $directoryRealm = null
     ): string {
         $issuer = self::normalizeIssuer($issuer);
 
+        $validAccount = $directoryRealm === null
+            ? UserRepository::validLogin($login)
+            : AdConfig::validQualifiedLogin($login, $directoryRealm);
+
         if (
-            !UserRepository::validLogin($login)
+            !$validAccount
             || preg_match('/\A[A-Z2-7]{32}\z/', $secret) !== 1
         ) {
             throw new InvalidArgumentException(

@@ -92,6 +92,9 @@ def main():
         token=read_file(cfg,'setup.token',0,33,0o640,320)
         match=re.fullmatch(rb'([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\r?\n[a-f0-9]{64}\r?\n?',token)
         need(match is not None,'Invalid setup token file')
+        # CLI dependencies may differ from FPM. Refuse before promotion; preflight emits only fixed diagnostics.
+        preflight=subprocess.run(['runuser','-u','www-data','--','php','-d','opcache.enable_cli=0','-d','display_errors=0',str(ROOT/'bin/instance-check.php'),'preflight'],capture_output=True,text=True,timeout=60)
+        need(preflight.returncode==0,'PHP CLI preflight failed: '+preflight.stderr.strip())
         setup=secure_dir(ROOT/'storage/setup',33,0o700);fcntl.flock(setup,fcntl.LOCK_EX|fcntl.LOCK_NB)
         pending=os.open('pending',os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=setup)
         s=os.fstat(pending);need(s.st_uid==33 and s.st_gid==33 and stat.S_IMODE(s.st_mode)==0o700,'Unsafe pending directory')

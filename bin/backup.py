@@ -115,8 +115,33 @@ def check_db(path, migrations=None, *, allow_history=True, allow_upgrade_prefix=
                 require(digest(selected/(version+'.sql'))==checksum, 'Migration source changed')
                 ref.executescript(sql)
             require(db.execute(SCHEMA_SQL).fetchall()==ref.execute(SCHEMA_SQL).fetchall(), 'Unexpected database schema')
+        setting = db.execute("SELECT value_json FROM settings WHERE key='invitations.max_days'").fetchone()
+        if setting is not None:
+            try:
+                days = json.loads(setting[0])
+            except (TypeError, ValueError, RecursionError):
+                raise RuntimeError('Invalid invitation lifetime setting') from None
+            require(type(days) is int and 1 <= days <= 3650, 'Invalid invitation lifetime setting')
+        api_setting = db.execute("SELECT value_json FROM settings WHERE key='api.control'").fetchone()
+        if api_setting is not None:
+            try:
+                control = json.loads(api_setting[0])
+            except (TypeError, ValueError, RecursionError):
+                raise RuntimeError('Invalid API control setting') from None
+            require(type(control) is dict and set(control) == {'enabled','ttl','generation'}
+                    and type(control['enabled']) is bool and type(control['ttl']) is int
+                    and 60 <= control['ttl'] <= 3600 and type(control['generation']) is str
+                    and re.fullmatch(r'[a-f0-9]{32}',control['generation']) is not None, 'Invalid API control setting')
+        if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='ad_identities'").fetchone():
+            guid = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
+            for domain, obj, login, epoch in db.execute('SELECT domain_guid,object_guid,directory_login,credential_epoch FROM ad_identities'):
+                require(guid.fullmatch(domain) and guid.fullmatch(obj) and domain!='00000000-0000-0000-0000-000000000000' and obj!='00000000-0000-0000-0000-000000000000', 'Invalid AD identity GUID')
+                require(re.fullmatch(r'[1-9][0-9]{0,18}',epoch), 'Invalid AD credential epoch')
+                require(1 <= len(login) <= 384 and login.count('@')==1 and not any(ord(c)<32 or ord(c)==127 for c in login), 'Invalid AD directory login')
+            require(not db.execute("SELECT 1 FROM ad_identities a JOIN users u ON a.user_id=u.id WHERE u.password_hash<>'!ad-managed' OR u.must_change_password<>0 LIMIT 1").fetchone(), 'Invalid AD password state')
+            require(not db.execute("SELECT 1 FROM users u WHERE u.password_hash='!ad-managed' AND NOT EXISTS (SELECT 1 FROM ad_identities a WHERE a.user_id=u.id) LIMIT 1").fetchone(), 'Orphan AD identity marker')
         if require_admin:
-            require(db.execute("SELECT 1 FROM users WHERE role='admin' AND is_active=1 LIMIT 1").fetchone(), 'No active administrator')
+            require(db.execute("SELECT 1 FROM users WHERE role='admin' AND is_active=1 AND password_hash<>'!ad-managed' LIMIT 1").fetchone(), 'No active local administrator')
         return db.execute('SELECT count(*) FROM user_totp').fetchone()[0]
 
 
@@ -225,7 +250,7 @@ $m = new ServiceDesk\Database\Migrator($db, $argv[1].'/database/migrations');
 $status=$m->status();
 // The separately validated historical schema may legitimately report baseline pending.
 if (in_array('pending',$status,true) && !is_file($argv[1].'/database/legacy-0.9/0014_file_deletion_jobs.sql')) throw new RuntimeException('Pending migration');
-if (!$db->query("SELECT 1 FROM users WHERE role='admin' AND is_active=1 LIMIT 1")->fetchColumn()) throw new RuntimeException('No active administrator');
+if (!$db->query("SELECT 1 FROM users WHERE role='admin' AND is_active=1 AND password_hash<>'!ad-managed' LIMIT 1")->fetchColumn()) throw new RuntimeException('No active administrator');
 $n = 0;
 foreach ($db->query('SELECT user_id, secret_ciphertext FROM user_totp') as $row) {
     $secret = $c->decrypt($row['secret_ciphertext'], (int)$row['user_id']);
@@ -243,6 +268,12 @@ def docker_php(container, code, *args, service=False):
                             capture_output=True, text=True, timeout=60)
     require(result.returncode == 0, 'PHP verification failed in container (no secrets printed)')
     return result.stdout.strip()
+
+
+def require_tokenizer(container):
+    # Check the same CLI identity that parses the snapshot, before staging any data.
+    available = docker_php(container, "echo extension_loaded('tokenizer') && function_exists('token_get_all') ? 'OK' : 'MISSING';")
+    require(available == 'OK', 'Missing PHP CLI dependency: tokenizer (token_get_all)')
 
 
 def validate_snapshot_config(path, root, container, croot):
@@ -287,7 +318,10 @@ def restore_check(path, root, container, croot):
                 shutil.copyfile(path/'attachments'/name,target/name)
                 (target/name).chmod(0o600)
             require({p.name:file_record(p) for p in target.iterdir()}==attachment_rows(copy/'database.sqlite'),'Restored attachment integrity mismatch')
-        count = check_db(copy/'database.sqlite', root/'database/migrations', require_admin=True)
+        # Old verified snapshots with the known v1 baseline may be verified after additive migrations.
+        # Creation still requires the exact current migration chain; restore upgrades are explicit.
+        older = (copy/'VERSION').read_text().strip() in {'1.0.0','1.1.0-dev1','1.1.0-dev2','1.1.0-dev3'}
+        count = check_db(copy/'database.sqlite', root/'database/migrations', allow_upgrade_prefix=older, require_admin=True)
         relative = copy.relative_to(root).as_posix()
         found = docker_php(container, PHP_VERIFY, croot, croot+'/'+relative)
         require(found == str(count), 'TOTP restore verification mismatch')
@@ -463,6 +497,7 @@ def main():
             require(a.snapshot is None, 'Unexpected snapshot argument')
             publish_status(root,'running')
             try:
+                require_tokenizer(a.container)
                 final = create(root, dest, a.container, a.container_root)
                 publish_status(root,'ok')  # the verified snapshot is durable, even if later cleanup fails
                 prune(dest, final)
@@ -473,6 +508,7 @@ def main():
                 raise
         else:
             require(a.snapshot is not None and NAME.fullmatch(a.snapshot), 'Specify snapshot directory name')
+            require_tokenizer(a.container)
             restore_check(dest/a.snapshot, root, a.container, a.container_root)
 
 

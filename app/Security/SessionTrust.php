@@ -50,7 +50,8 @@ final readonly class SessionTrust
         string $method,
         string $host,
         string $ip,
-        bool $preserveLifetime = false
+        bool $preserveLifetime = false,
+        ?string $kerberosGeneration = null
     ): void {
         if (
             $host === ''
@@ -71,7 +72,8 @@ final readonly class SessionTrust
         $this->session->login(
             $userId,
             $authVersion,
-            $preserveLifetime
+            $preserveLifetime,
+            $kerberosGeneration
         );
 
         $_SESSION[self::KEY] = [

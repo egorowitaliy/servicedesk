@@ -6,12 +6,24 @@
         <div class="sd-field"><label for="invite-link"><?= e($t('invite.copy')) ?></label><input id="invite-link" type="text" readonly autocomplete="off" value="<?= e($data['link']) ?>"></div>
         <p><?= e($t('invite.once')) ?></p>
     <?php endif; ?>
-    <details class="sd-admin-section" data-action-modal data-dialog-size="medium"<?= $data['error'] !== '' ? ' open' : '' ?>>
+    <details class="sd-admin-section" data-action-modal data-dialog-size="medium"<?= !empty($data['settings_error']) ? ' open' : '' ?>>
+        <summary><?= e($t('invite.settings')) ?></summary>
+        <form class="sd-form" action="/admin/invitations" method="post">
+            <input type="hidden" name="_csrf" value="<?= e($data['csrf']) ?>">
+            <input type="hidden" name="operation" value="set_max_days">
+            <input type="hidden" name="expected_max_days" value="<?= (int)$data['max_days'] ?>">
+            <div class="sd-field"><label for="invite-max-days"><?= e($t('invite.max_days')) ?></label><input id="invite-max-days" name="max_days" type="number" min="1" max="<?= \ServiceDesk\Services\InvitationService::MAX_DAYS ?>" value="<?= (int)$data['max_days'] ?>" required></div>
+            <div class="sd-field sd-invite-settings-hint"><small><?= e($t('invite.max_days_hint')) ?></small></div>
+            <div class="sd-field sd-span-all"><label for="invite-settings-password"><?= e($t('admin.users.own_password')) ?></label><input id="invite-settings-password" name="admin_password" type="password" autocomplete="current-password" required maxlength="<?= (int)$data['max_bytes'] ?>"></div>
+            <button type="submit" class="sd-button"><?= e($t('profile.save')) ?></button>
+        </form>
+    </details>
+    <details class="sd-admin-section" data-action-modal data-dialog-size="medium"<?= $data['error'] !== '' && empty($data['settings_error']) ? ' open' : '' ?>>
         <summary><?= e($t('invite.create')) ?></summary>
         <form class="sd-form" action="/admin/invitations" method="post">
             <input type="hidden" name="_csrf" value="<?= e($data['csrf']) ?>">
             <input type="hidden" name="operation" value="create">
-            <div class="sd-field"><label for="invite-hours"><?= e($t('invite.hours')) ?></label><input id="invite-hours" name="hours" type="number" min="1" max="720" value="24" required></div>
+            <div class="sd-field"><label for="invite-hours"><?= e($t('invite.hours')) ?></label><input id="invite-hours" name="hours" type="number" min="1" max="<?= (int)$data['max_days'] * 24 ?>" value="24" required></div>
             <div class="sd-field"><label for="invite-max"><?= e($t('invite.max')) ?></label><input id="invite-max" name="max_uses" type="number" min="1" max="100" value="1" required></div>
             <div class="sd-field sd-span-all"><label for="invite-admin-password"><?= e($t('admin.users.own_password')) ?></label><input id="invite-admin-password" name="admin_password" type="password" autocomplete="current-password" required maxlength="<?= (int)$data['max_bytes'] ?>"></div>
             <button type="submit" class="sd-button"><?= e($t('invite.create')) ?></button>

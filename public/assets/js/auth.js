@@ -57,3 +57,26 @@ document.addEventListener('formdata', event => {
     const files = form.querySelector('input[type=file]');
     event.formData.set('upload_count', String(files?.files.length || 0));
 }, true);
+
+// The server marks only an explicit, direct top-level navigation. Never turn a
+// query string alone into authentication. Reuse the ordinary CSRF-protected form.
+const directSsoForm = document.querySelector('form[data-direct-sso="1"]');
+if (directSsoForm instanceof HTMLFormElement) {
+    // Remove the marker even if the browser cannot safely auto-submit.
+    directSsoForm.removeAttribute('data-direct-sso');
+    const navigation = performance.getEntriesByType('navigation')[0];
+    if (window.top === window.self && window.location.pathname === '/login' &&
+        window.location.search === '?sso=1' && !window.location.hash &&
+        navigation?.type === 'navigate' && navigation.redirectCount === 0 &&
+        document.visibilityState === 'visible' &&
+        !document.prerendering && typeof directSsoForm.requestSubmit === 'function') {
+        // Clear the opt-in before submitting; history/back/refresh cannot replay it.
+        // If replaceState is blocked, leave the regular manual form available.
+        let cleared = false;
+        try {
+            history.replaceState(null, '', '/login');
+            cleared = true;
+        } catch (_) { /* manual fallback */ }
+        if (cleared) directSsoForm.requestSubmit();
+    }
+}

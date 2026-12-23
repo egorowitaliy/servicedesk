@@ -4,6 +4,7 @@
 
 | Таблицы | Назначение |
 |---|---|
+| `ad_identities` | Неизменяемые GUID, парольная эпоха и устойчивый счётчик наблюдённого запрета AD |
 | `users`, `settings` | Учётные записи, параметры |
 | `user_totp`, `user_recovery_codes` | Зашифрованные секреты и хеши резервных кодов |
 | `login_ip_limits`, `login_account_limits`, `two_factor_limits`, `reauth_limits`, `profile_factor_limits`, `registration_limits` | Ограничения безопасности |

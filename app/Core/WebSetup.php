@@ -81,6 +81,23 @@ final class WebSetup
             && file_get_contents($marker, false, null, 0, 8)==="ready\n";
     }
 
+    /** Same st_dev is insufficient for separate bind mounts. Probe the actual link operation. */
+    private static function canPublishDatabase(string $root):bool
+    {
+        $name='.sd-link-probe-'.bin2hex(random_bytes(16));
+        $src=$root.'/storage/setup/'.$name;$dst=$root.'/storage/database/'.$name;
+        $f=@fopen($src,'x+b');if($f===false)return false;
+        $linked=false;$clean=true;
+        try{
+            if(!@chmod($src,0600))return false;
+            $linked=@link($src,$dst);
+        }finally{
+            fclose($f);
+            if($linked&&!@unlink($dst))$clean=false;
+            if(!@unlink($src))$clean=false;
+        }
+        return $linked&&$clean;
+    }
     private static function preflight(string $root): array
     {
         $checks=[];
@@ -122,7 +139,7 @@ final class WebSetup
         }
         $checks['Закрытый каталог резервных копий']=is_dir($root.'/storage/backups') && !is_link($root.'/storage/backups') && !is_readable($root.'/storage/backups');
         $a=@stat($root.'/storage/setup'); $b=@stat($root.'/storage/database');
-        $checks['Общий файловый раздел для установки и БД']=$a!==false && $b!==false && $a['dev']===$b['dev'];
+        $checks['Возможность публикации БД (общий mount, hard link)']=$checks['Изолированные рабочие каталоги'] && $a!==false && $b!==false && $a['dev']===$b['dev'] && self::canPublishDatabase($root);
         $space=@disk_free_space($root.'/storage');
         $checks['Свободное место (64 МиБ)']=$space!==false && $space>=64*1024*1024;
         return $checks;

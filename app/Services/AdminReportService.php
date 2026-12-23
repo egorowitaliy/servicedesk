@@ -19,7 +19,7 @@ final readonly class AdminReportService
     private function authorized(array $actor): bool {
         return (int)$this->scalar("SELECT count(*) FROM users WHERE id=? AND auth_version=? AND is_active=1 AND role='admin' AND must_change_password=0",[(int)($actor['id']??0),(int)($actor['auth_version']??0)])===1;
     }
-    public const ACTIONS=['user.created','user.profile','user.role','user.activate','user.deactivate','user.reset','user.revoke','queue.created','queue.updated','invitation.created','invitation.revoked','maintenance.cleanup'];
+    public const ACTIONS=['user.created','ad.user.provisioned','user.profile','user.role','user.activate','user.deactivate','user.reset','user.revoke','queue.created','queue.updated','invitation.created','invitation.revoked','invitation.lifetime','api.settings','maintenance.cleanup'];
     public static function period(array $query, bool $defaultMonth=false): ?array {
         $from=$query['from']??($defaultMonth?date('Y-m-01'):''); $to=$query['to']??($defaultMonth?date('Y-m-d'):'');
         $bounds=[];
@@ -56,16 +56,29 @@ final readonly class AdminReportService
         if($who!==''){$where.=' AND a.actor_id=?';$args[]=(int)$who;}
         $total=(int)$this->scalar('SELECT count(*) FROM audit_log a WHERE '.$where,$args);
         $pages=max(1,(int)ceil($total/25));$page=min($page,$pages);
-        $events=$this->rows("SELECT a.*,u.login AS actor_login,CASE a.target_type WHEN 'user' THEN tu.login WHEN 'queue' THEN q.name ELSE NULL END AS target_name FROM audit_log a JOIN users u ON u.id=a.actor_id LEFT JOIN users tu ON a.target_type='user' AND tu.id=a.target_id LEFT JOIN queues q ON a.target_type='queue' AND q.id=a.target_id WHERE ".$where.' ORDER BY a.created_at DESC,a.id DESC LIMIT 25 OFFSET '.(($page-1)*25),$args);
+        $events=$this->rows("SELECT a.*,COALESCE(au.directory_login,u.login) AS actor_login,tu.login AS target_internal_login,ta.directory_login AS target_directory_login,CASE a.target_type WHEN 'user' THEN COALESCE(ta.directory_login,tu.login) WHEN 'queue' THEN q.name ELSE NULL END AS target_name FROM audit_log a JOIN users u ON u.id=a.actor_id LEFT JOIN ad_identities au ON au.user_id=u.id LEFT JOIN users tu ON a.target_type='user' AND tu.id=a.target_id LEFT JOIN ad_identities ta ON ta.user_id=tu.id LEFT JOIN queues q ON a.target_type='queue' AND q.id=a.target_id WHERE ".$where.' ORDER BY a.created_at DESC,a.id DESC LIMIT 25 OFFSET '.(($page-1)*25),$args);
         foreach($events as &$event){
             $d=json_decode($event['safe_details'],true);
-            if(is_array($d)&&is_string($d['target_name']??null)){$event['target_name']=$d['target_name'];$event['historical_name']=true;}
+            if(is_array($d)&&is_string($d['target_name']??null)){
+                // Older administrator events saved the synthetic local login. Resolve only
+                // an exact identity-bound match; do not guess from the spelling of a name.
+                if($event['target_type']==='user' && $event['target_directory_login']!==null && $d['target_name']===$event['target_internal_login']){
+                    $event['historical_name']=false;
+                }else{
+                    $event['target_name']=$d['target_name'];$event['historical_name']=true;
+                }
+                // Provisioning recorded the real login at the time of the event.
+                if($event['action']==='ad.user.provisioned' && $event['target_type']==='user' && (int)$event['actor_id']===(int)$event['target_id'] && $event['target_directory_login']!==null && ($event['historical_name']??false)){
+                    $event['actor_login']=$event['target_name'];
+                }
+            }
+            unset($event['target_internal_login'],$event['target_directory_login']);
             $event['operator_details']=[];
             foreach(['operators_added'=>'Добавлены','operators_removed'=>'Сняты'] as $key=>$label){
-                foreach(is_array($d[$key]??null)?$d[$key]:[] as $id){if(!is_int($id))continue;$rows=$this->rows('SELECT login,full_name FROM users WHERE id=?',[$id]);$event['operator_details'][]=$label.': '.($rows?($rows[0]['full_name'].' ('.$rows[0]['login'].')'):'Оператор').' · ID '.$id;}
+                foreach(is_array($d[$key]??null)?$d[$key]:[] as $id){if(!is_int($id))continue;$rows=$this->rows('SELECT COALESCE(a.directory_login,u.login) AS login,u.full_name FROM users u LEFT JOIN ad_identities a ON a.user_id=u.id WHERE u.id=?',[$id]);$event['operator_details'][]=$label.': '.($rows?($rows[0]['full_name'].' ('.$rows[0]['login'].')'):'Оператор').' · ID '.$id;}
             }
         } unset($event);
-        $actors=$this->rows('SELECT DISTINCT u.id,u.login FROM users u JOIN audit_log a ON a.actor_id=u.id ORDER BY u.login');
+        $actors=$this->rows('SELECT DISTINCT u.id,COALESCE(d.directory_login,u.login) AS login FROM users u JOIN audit_log a ON a.actor_id=u.id LEFT JOIN ad_identities d ON d.user_id=u.id ORDER BY login,u.id');
         return ['status'=>'ok']+compact('period','page','pages','total','action','who','events','actors');
     }
     private function statistics(array $query): array {
@@ -75,7 +88,7 @@ final readonly class AdminReportService
         $args=[];$where=self::condition('created_at',$period,$args);
         $metrics['closed']=(int)$this->scalar("SELECT COUNT(DISTINCT ticket_id) FROM ticket_events WHERE type='closed' AND ".$where,$args);
         $queues=$this->rows("SELECT q.id,q.name,q.is_active,COUNT(t.id) AS total,COALESCE(SUM(t.status='new'),0) AS new_count,COALESCE(SUM(t.status='in_progress'),0) AS in_progress,COALESCE(SUM(t.status='waiting_user'),0) AS waiting_user FROM queues q LEFT JOIN tickets t ON t.queue_id=q.id AND t.status<>'closed' GROUP BY q.id ORDER BY q.sort_order,q.id");
-        $operators=$this->rows("SELECT u.id,u.login,u.full_name,u.role,COUNT(t.id) AS total,COALESCE(SUM(t.status='in_progress'),0) AS in_progress,COALESCE(SUM(t.status='waiting_user'),0) AS waiting_user FROM users u LEFT JOIN tickets t ON t.operator_id=u.id AND t.status<>'closed' WHERE u.is_active=1 AND u.role IN ('operator','admin') GROUP BY u.id ORDER BY u.login");
+        $operators=$this->rows("SELECT u.id,COALESCE(a.directory_login,u.login) AS login,u.full_name,u.role,COUNT(t.id) AS total,COALESCE(SUM(t.status='in_progress'),0) AS in_progress,COALESCE(SUM(t.status='waiting_user'),0) AS waiting_user FROM users u LEFT JOIN ad_identities a ON a.user_id=u.id LEFT JOIN tickets t ON t.operator_id=u.id AND t.status<>'closed' WHERE u.is_active=1 AND u.role IN ('operator','admin') GROUP BY u.id ORDER BY login,u.id");
         return ['status'=>'ok']+compact('period','metrics','queues','operators');
     }
     private function maintenance(): array {
@@ -95,6 +108,14 @@ final readonly class AdminReportService
         try {$d=json_decode($event['safe_details'],true,16,JSON_THROW_ON_ERROR);}catch(\JsonException){return ['Подробности недоступны'];}
         if(!is_array($d))return [];
         $out=[];$roles=['user'=>'Пользователь','operator'=>'Оператор','admin'=>'Администратор'];
+        if (($event['action'] ?? null) === 'api.settings' && is_bool($d['new_enabled']??null) && is_int($d['new_ttl']??null)) {
+            $out[]='API: '.($d['new_enabled']?'включён':'выключен');
+            $out[]='TTL: '.$d['new_ttl'].' с';
+            $out[]='Токены отозваны';
+        }
+        if (($event['action'] ?? null) === 'invitation.lifetime' && is_int($d['old_max_days'] ?? null) && is_int($d['new_max_days'] ?? null)) {
+            $out[]='Максимальный срок (дней): '.$d['old_max_days'].' → '.$d['new_max_days'];
+        }
         if(isset($d['old_role'],$d['new_role'])&&is_string($d['old_role'])&&is_string($d['new_role']))$out[]='Роль: '.($roles[$d['old_role']]??'—').' → '.($roles[$d['new_role']]??'—');
         elseif(isset($d['role'])&&is_string($d['role']))$out[]='Роль: '.($roles[$d['role']]??'—');
         if (($event['action'] ?? null) === 'user.profile' && is_array($d['changed_fields'] ?? null)) {

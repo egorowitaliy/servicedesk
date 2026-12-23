@@ -17,7 +17,7 @@ final readonly class AdminUserService
     {
     }
 
-    private const FIELDS = 'id, login, full_name, role, is_active, must_change_password, auth_version, department, office, phone, email, last_login_at';
+    private const FIELDS = 'id, login, full_name, role, is_active, must_change_password, auth_version, department, office, phone, email, last_login_at, (SELECT directory_login FROM ad_identities WHERE user_id=users.id) AS directory_login';
 
     private function one(string $sql, array $params): ?array
     {
@@ -63,7 +63,7 @@ final readonly class AdminUserService
 
     private function log(array $actor, string $action, int $target, array $details): void
     {
-        $targetRow=$this->one('SELECT login FROM users WHERE id=?',[$target]);
+        $targetRow=$this->one('SELECT COALESCE(a.directory_login,u.login) AS login FROM users u LEFT JOIN ad_identities a ON a.user_id=u.id WHERE u.id=?',[$target]);
         if($targetRow)$details['target_name']=$targetRow['login'];
         $stmt = $this->pdo->prepare("INSERT INTO audit_log (actor_id, action, target_type, target_id, safe_details, created_at, request_id) VALUES (?, ?, 'user', ?, ?, ?, ?)");
         $stmt->execute([(int)$actor['id'], $action, $target, json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), time(), RequestId::current()]);
@@ -125,6 +125,7 @@ final readonly class AdminUserService
             } else {
                 $target = $this->one('SELECT id, login, role, is_active, auth_version, password_hash, full_name, department, office, phone, email FROM users WHERE id = ?', [$id]);
                 if ($target === null) $result = ['status' => 'missing'];
+                elseif ($action==='reset' && $target['password_hash']===AdIdentityService::NO_LOCAL_PASSWORD) $result=['status'=>'forbidden'];
                 elseif ((int)$target['auth_version'] !== $version) $result = ['status' => 'conflict'];
                 elseif ($action === 'profile' && (!is_string($post['profile_stamp'] ?? null) || !hash_equals(UserRepository::profileStamp($target, false), $post['profile_stamp']))) $result = ['status'=>'conflict'];
                 elseif ($action === 'profile') {
@@ -143,7 +144,7 @@ final readonly class AdminUserService
                     }
                 }
                 elseif ($action === 'role' && $target['role'] === $role || $action === 'activate' && (int)$target['is_active'] === 1 || $action === 'deactivate' && (int)$target['is_active'] === 0) $result = ['status' => 'unchanged'];
-                elseif ($target['role'] === 'admin' && (int)$target['is_active'] === 1 && ($action === 'deactivate' || $action === 'role' && $role !== 'admin') && (int)$this->pdo->query("SELECT count(*) FROM users WHERE role = 'admin' AND is_active = 1")->fetchColumn() <= 1) $result = ['status' => 'last_admin'];
+                elseif ($target['role'] === 'admin' && $target['password_hash']!==AdIdentityService::NO_LOCAL_PASSWORD && (int)$target['is_active'] === 1 && ($action === 'deactivate' || $action === 'role' && $role !== 'admin') && (int)$this->pdo->query("SELECT count(*) FROM users WHERE role = 'admin' AND is_active = 1 AND password_hash <> '!ad-managed'")->fetchColumn() <= 1) $result = ['status' => 'last_admin'];
                 elseif ($action === 'reset' && password_verify($password, $target['password_hash'])) $result = ['status' => 'password'];
                 else {
                     $details = [];

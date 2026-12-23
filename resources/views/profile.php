@@ -1,8 +1,8 @@
 <section class="welcome sd-dashboard">
     <h1><?= e($pageTitle) ?></h1>
     <?php if ($navigation === null): ?><nav class="sd-security-nav"><a class="sd-button sd-button-secondary" href="/"><?= e($t('security.back')) ?></a></nav><?php endif; ?>
-    <dl class="sd-profile">
-        <dt><?= e($t('dashboard.login')) ?></dt><dd><?= e($data['user']['login']) ?></dd>
+    <dl class="sd-profile sd-profile-identity">
+        <dt><?= e($t('dashboard.login')) ?></dt><dd><?= e($data['user']['directory_login']??$data['user']['login']) ?></dd>
         <dt><?= e($t('dashboard.role')) ?></dt><dd><?= e($t('role.' . $data['user']['role'])) ?></dd>
     </dl>
     <?php if (!empty($data['saved'])): ?>

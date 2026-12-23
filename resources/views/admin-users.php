@@ -7,7 +7,7 @@
     <div class="sd-table-scroll"><table class="sd-admin-table">
         <thead><tr><th>ID</th><th><?= e($t('dashboard.login')) ?></th><th><?= e($t('profile.full_name')) ?></th><th><?= e($t('dashboard.role')) ?></th><th><?= e($t('admin.users.status')) ?></th></tr></thead>
         <tbody><?php foreach ($data['rows'] as $row): ?>
-            <tr><td><?= (int)$row['id'] ?></td><td><a data-user-link="<?= (int)$row['id'] ?>" href="/admin/users?id=<?= (int)$row['id'] ?>&amp;page=<?= (int)$data['page'] ?>"><?= e($row['login']) ?></a></td><td><?= e($row['full_name']) ?></td><td><?= e($t('role.'.$row['role'])) ?></td><td><?= e($t((int)$row['is_active'] === 1 ? 'admin.users.active' : 'admin.users.inactive')) ?><?= (int)$row['must_change_password'] === 1 ? ' · '.e($t('admin.users.temporary')) : '' ?></td></tr>
+            <tr><td><?= (int)$row['id'] ?></td><td><a data-user-link="<?= (int)$row['id'] ?>" href="/admin/users?id=<?= (int)$row['id'] ?>&amp;page=<?= (int)$data['page'] ?>"><?= e($row['directory_login']??$row['login']) ?></a></td><td><?= e($row['full_name']) ?></td><td><?= e($t('role.'.$row['role'])) ?></td><td><?= e($t((int)$row['is_active'] === 1 ? 'admin.users.active' : 'admin.users.inactive')) ?><?= (int)$row['must_change_password'] === 1 ? ' · '.e($t('admin.users.temporary')) : '' ?></td></tr>
         <?php endforeach; ?></tbody>
     </table></div>
     <nav class="sd-security-nav">
@@ -17,16 +17,21 @@
     </nav>
     <?php $roles = ['user', 'operator', 'admin']; $selected = $data['selected']; ?>
     <?php if ($selected !== null): ?>
-        <section data-user-card="<?= (int)$selected['id'] ?>" data-user-login="<?= e($selected['login']) ?>" data-user-page="<?= (int)$data['page'] ?>" data-user-error="<?= $data['error'] !== '' ? '1' : '0' ?>">
+        <section data-user-card="<?= (int)$selected['id'] ?>" data-user-login="<?= e($selected['directory_login']??$selected['login']) ?>" data-user-auth="<?= !empty($selected['directory_login']) ? 'ad' : 'local' ?>" data-user-page="<?= (int)$data['page'] ?>" data-user-error="<?= $data['error'] !== '' ? '1' : '0' ?>">
         <?php if ($data['saved']): ?><p role="status"><?= e($t('admin.users.saved')) ?></p><?php endif; ?>
         <?php if ($data['error'] !== ''): ?><div class="sd-notice sd-notice-error" role="alert"><?= e($t($data['error'])) ?></div><?php endif; ?>
-        <div class="sd-user-detail"><div class="sd-workspace-identity"><h2><?= e($selected['full_name']) ?></h2><span>Логин: <?= e($selected['login']) ?> · <?= e($t('role.'.$selected['role'])) ?> · <?= e($t((int)$selected['is_active']===1?'admin.users.active':'admin.users.inactive')) ?></span></div>
+        <div class="sd-user-detail"><div class="sd-workspace-identity"><h2><?= e($selected['full_name']) ?></h2><span>Логин: <?= e($selected['directory_login']??$selected['login']) ?> · <?= e($t('role.'.$selected['role'])) ?> · <?= e($t((int)$selected['is_active']===1?'admin.users.active':'admin.users.inactive')) ?></span></div>
         <dl class="sd-info-grid">
             <?php foreach (\ServiceDesk\Services\ProfileService::CONTACT_LIMITS as $field => $limit): ?><div><dt><?= e($t('profile.'.$field)) ?></dt><dd><?= e($selected[$field] !== '' && $selected[$field] !== null ? $selected[$field] : '—') ?></dd></div><?php endforeach; ?>
             <div><dt><?= e($t('admin.users.last_login')) ?></dt><dd><?= $selected['last_login_at'] === null ? '—' : e(date('d.m.Y H:i:s', (int)$selected['last_login_at'])) ?></dd></div>
         </dl></div>
-        <p><?= e($t('admin.users.change_notice')) ?></p>
+        <p><?= e($t(!empty($selected['directory_login']) ? 'admin.users.ad_change_notice' : 'admin.users.change_notice')) ?></p>
         <?php foreach (['profile', 'role', (int)$selected['is_active'] === 1 ? 'deactivate' : 'activate', 'reset', 'revoke'] as $op): ?>
+        <?php if ($op === 'reset' && !empty($selected['directory_login'])): ?>
+        <span class="sd-disabled-action" data-user-disabled-reset tabindex="0" title="<?= e($t('admin.users.ad_reset_tooltip')) ?>" aria-label="<?= e($t('admin.users.op.reset').' — '.$t('admin.users.ad_reset_tooltip')) ?>">
+            <button type="button" class="sd-button sd-button-secondary" disabled><?= e($t('admin.users.op.reset')) ?></button>
+        </span>
+        <?php continue; endif; ?>
         <details class="sd-admin-section" data-user-operation="<?= e($op) ?>"<?= $data['error'] !== '' ? ' open' : '' ?>>
             <summary><?= e($t('admin.users.op.'.$op)) ?></summary>
             <form class="sd-form" action="/admin/users?page=<?= (int)$data['page'] ?>" method="post">

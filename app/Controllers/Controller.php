@@ -26,7 +26,7 @@ abstract readonly class Controller
             return null;
         }
 
-        $user = $this->context->auth->currentUser($identity);
+        $user = $this->context->auth->currentUser($identity,$request);
 
         $enabled = $user === null
             ? null

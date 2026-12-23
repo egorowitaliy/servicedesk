@@ -15,8 +15,9 @@
         </div>
     <?php endif; ?>
 
+    <?php if (!empty($data['ad_managed'])): ?><p><?= e($t('ad.password_hint')) ?></p><?php endif; ?>
     <?php // Only the ordinary authenticated security page offers a password change.
-    if (empty($data['login_enrollment']) && !isset($data['recovery_codes']) && !isset($data['secret']) && isset($data['csrf'])): ?>
+    if (empty($data['ad_managed']) && empty($data['login_enrollment']) && !isset($data['recovery_codes']) && !isset($data['secret']) && isset($data['csrf'])): ?>
         <section class="sd-security-group" aria-labelledby="sd-password-title">
             <h2 id="sd-password-title"><?= e($t('profile.password.title')) ?></h2>
             <div class="sd-password-section">
@@ -164,7 +165,8 @@
                 \ServiceDesk\Security\TotpUri::build(
                     $config['title'],
                     $data['account'],
-                    $data['secret']
+                    $data['secret'],
+                    !empty($data['ad_managed']) ? ($config['ad']['realm'] ?? '') : null
                 )
             ) ?>"
             hidden></canvas>

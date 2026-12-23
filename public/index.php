@@ -83,6 +83,10 @@ HTML;
         . '/resources/lang/' . $locale . '/messages.php';
 
     $view = new View($config, $messages);
+    if ($request->isApi()) {
+        \ServiceDesk\Controllers\ApiController::dispatch($request,$config,$view,$_SERVER)->send($request->method==='HEAD');
+        return;
+    }
     $router = new Router();
     foreach (['GET', 'HEAD'] as $method) {
         $router->add($method, '/favicon.ico', static fn(Request $r): Response =>
@@ -145,7 +149,7 @@ HTML;
         '/login',
         static fn(Request $r): Response =>
             $allowed($r)
-                ? $controller()->auth()->showLogin($r)
+                ? $controller()->auth()->showLogin($r, $r->isDirectSsoNavigation($_SERVER))
                 : $view->error(404)
     );
 
@@ -156,6 +160,11 @@ HTML;
                 ? $controller()->auth()->login($r, $_POST)
                 : $view->error(404)
     );
+
+    $router->post('/login/kerberos/start',static fn(Request $r):Response=>
+        $allowed($r)?$controller()->auth()->kerberosStart($r,$_POST):$view->error(404));
+    $router->get('/login/kerberos',static fn(Request $r):Response=>
+        $allowed($r)?$controller()->auth()->kerberos($r,$_SERVER['HTTP_AUTHORIZATION']??null):$view->error(404));
 
     $router->get(
         '/login/totp',
@@ -224,6 +233,11 @@ HTML;
         $router->get('/admin/'.$kind, static fn(Request $r): Response =>
             $allowed($r) ? $controller()->operations()->adminReport($r,$kind,$_GET) : $view->error(404));
     }
+
+    $router->get('/admin/api', static fn(Request $r): Response =>
+        $allowed($r) ? $controller()->operations()->adminApi($r) : $view->error(404));
+    $router->post('/admin/api', static fn(Request $r): Response =>
+        $allowed($r) ? $controller()->operations()->adminApi($r,$_POST) : $view->error(404));
 
     $router->get('/admin/cleanup', static fn(Request $r): Response =>
         $allowed($r) ? $controller()->operations()->adminCleanup($r,$_GET) : $view->error(404));
@@ -312,6 +326,11 @@ HTML;
     ));
 
     $busy = $error instanceof PDOException && in_array(((int)($error->errorInfo[1]??0))&255,[5,6],true);
+    if (isset($request) && $request->isApi() && class_exists(\ServiceDesk\Controllers\ApiController::class)) {
+        $response=\ServiceDesk\Controllers\ApiController::error($busy?'busy':'internal_error',$busy?503:500);
+        if($busy)$response=$response->withHeader('Retry-After','1');
+        $response->send($request->method==='HEAD');return;
+    }
     http_response_code($busy ? 503 : 500);
     if ($busy) header('Retry-After: 1');
 

@@ -74,7 +74,15 @@
         const operations=[...card.querySelectorAll('[data-user-operation]')];
         const allowed=['profile','role','activate','deactivate','reset','revoke'];
         const names=operations.map(d=>d.dataset.userOperation);
-        if(operations.length!==5||new Set(names).size!==5||!names.includes('profile')||!names.includes('role')||!names.includes('reset')||!names.includes('revoke')||!names.some(n=>n==='activate'||n==='deactivate'))throw new Error('Unexpected account actions');
+        const auth=card.dataset.userAuth;
+        if(auth!=='local'&&auth!=='ad')throw new Error('Invalid account authentication type');
+        const expected=['profile','role','revoke',names.includes('activate')?'activate':'deactivate'];
+        if(auth==='local')expected.push('reset');
+        if(names.length!==expected.length||new Set(names).size!==expected.length||!expected.every(n=>names.includes(n)))throw new Error('Unexpected account actions');
+        const disabledResets=[...card.querySelectorAll('[data-user-disabled-reset]')];
+        if(disabledResets.length!==(auth==='ad'?1:0))throw new Error('Invalid disabled reset action');
+        const disabledReset=disabledResets[0];
+        if(disabledReset&&(!disabledReset.title||disabledReset.querySelectorAll('button').length!==1||!disabledReset.querySelector('button').disabled||disabledReset.querySelector('form')))throw new Error('Invalid disabled reset control');
         const actions=operations.map(details=>{
             const summary=details.querySelector('summary'), form=details.querySelector('form');
             if(!summary||!form||!allowed.includes(details.dataset.userOperation))throw new Error('Invalid account form');
@@ -96,6 +104,7 @@
             body.replaceChildren(action.form);const input=action.form.querySelector('select,input:not([type=hidden])');if(input)input.focus();
         }
         for(const action of actions){
+            if(disabledReset&&action.details.dataset.userOperation==='revoke')group.append(disabledReset);
             const button=make('button','sd-button sd-button-secondary',action.label);button.type='button';
             button.addEventListener('click',()=>showForm(action,button));group.append(button);
             formActions(action.form,dialog,()=>showCard(),'Назад');action.details.remove();

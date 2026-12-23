@@ -83,6 +83,7 @@ final readonly class ProfileService
 
     public function changePassword(array $user, string $ip, array $post): array
     {
+        if (($user['auth_source']??null)==='ad') return ['status'=>'expired'];
         $old = $post['password'] ?? null;
         $new = $post['new_password'] ?? null;
         $confirm = $post['confirm_password'] ?? null;

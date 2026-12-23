@@ -1443,6 +1443,23 @@ a.sd-ban-refresh:focus {
     }
 }
 
+/* The wrapper receives hover even when the native button is disabled. */
+.sd-disabled-action {
+    display: inline-flex;
+    min-width: 0;
+    cursor: not-allowed;
+}
+
+.sd-disabled-action > .sd-button:disabled {
+    pointer-events: none;
+    opacity: 0.55;
+}
+
+.sd-disabled-action:focus-visible {
+    outline: 2px solid var(--sd-focus);
+    outline-offset: 2px;
+}
+
 .sd-user-actions .sd-button {
     width: 100%;
     min-width: 0;
@@ -1617,3 +1634,64 @@ a.sd-ban-refresh:focus {
 
 /* Native hidden state takes precedence over the shared button display. */
 [data-older-messages][hidden], [data-older-events][hidden] { display: none; }
+
+/* Profile identity rows (UI-03); use the current palette's divider. */
+.sd-profile.sd-profile-identity { gap: 0 0; }
+.sd-profile-identity dt, .sd-profile-identity dd {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+}
+@media (max-width: 640px) {
+    .sd-profile-identity dt { border-bottom: 0; padding-bottom: 2px; }
+    .sd-profile-identity dd { margin-bottom: 0; padding-top: 2px; }
+}
+
+/* UI-05: explanatory text in the spare column of invitation settings. */
+.sd-action-dialog .sd-form > .sd-invite-settings-hint { align-content: center; min-width: 0; }
+.sd-invite-settings-hint small { line-height: 1.5; overflow-wrap: anywhere; }
+
+/* Optional untrusted diagnostic context attached at API ticket creation. */
+.sd-ticket-client-context { margin: 0 0 16px; }
+.sd-ticket-client-context > summary { cursor: pointer; color: var(--muted); }
+.sd-ticket-client-context dt { overflow-wrap: anywhere; min-width: 0; }
+.sd-ticket-client-context .sd-info-grid > div { grid-template-columns: minmax(0,40%) minmax(0,1fr); }
+
+/* Ticket facts: same divider treatment as profile identity, scoped to ticket pages. */
+.sd-ticket-page .sd-ticket-meta {
+    gap: 0 24px;
+    align-items: stretch;
+}
+.sd-ticket-page .sd-ticket-meta > div {
+    grid-template-columns: minmax(0,40%) minmax(0,1fr);
+    align-content: start;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+}
+.sd-ticket-page .sd-ticket-meta dt,
+.sd-ticket-page .sd-ticket-meta dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+    .sd-ticket-page .sd-ticket-meta { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 420px) {
+    .sd-ticket-page .sd-ticket-meta > div {
+        grid-template-columns: minmax(0,1fr);
+        gap: 3px;
+    }
+}
+
+/* Audit log: reserve room for qualified account names; keep scrolling local. */
+.sd-table-scroll > .sd-audit-table {
+    min-width: 1000px;
+    table-layout: fixed;
+}
+.sd-audit-col-date { width: 15%; }
+.sd-audit-col-actor { width: 22%; }
+.sd-audit-col-action { width: 18%; }
+.sd-audit-col-target { width: 23%; }
+.sd-audit-col-details { width: 22%; }
+.sd-audit-table td:first-child { white-space: nowrap; }
+.sd-audit-table td { overflow-wrap: anywhere; word-break: normal; }
+.sd-audit-table .sd-audit-detail summary { white-space: normal; }

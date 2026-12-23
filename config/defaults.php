@@ -5,6 +5,13 @@ declare(strict_types=1);
 return [
     // Trusted reverse proxy integration.
     'edge_ban_events' => false,
+    'ad' => [
+        'enabled'=>false, 'password_login_enabled'=>false,
+        'kerberos_enabled'=>false, 'kerberos_host'=>'', 'kerberos_generation'=>'',
+        'servers'=>[], 'realm'=>'', 'base_dn'=>'', 'domain_guid'=>'',
+        'allowed_group_guid'=>'', 'bind_identity'=>'', 'bind_password_file'=>'', 'ca_file'=>'',
+        'allowed_hosts'=>[], 'allowed_networks'=>[], 'connect_timeout'=>3, 'search_timeout'=>5,
+    ],
 
     'title' => 'Техническая поддержка',
     'organization' => '',
@@ -90,6 +97,7 @@ return [
 
     'api' => [
         'enabled' => false,
+        'skip_trusted_networks' => true,
         'allowed_hosts' => [],
         'allowed_networks' => [],
     ],

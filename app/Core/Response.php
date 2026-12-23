@@ -68,6 +68,10 @@ final readonly class Response
             header($name . ': ' . $value, true);
         }
 
+        // PHP may set 401 for WWW-Authenticate or 302 for Location.
+        // The application status is authoritative, including a final Negotiate AP-REP.
+        http_response_code($this->status);
+
         if (!$headOnly) {
             echo $this->body;
         }

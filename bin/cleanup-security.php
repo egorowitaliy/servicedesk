@@ -41,6 +41,11 @@ try {
         dryRun: $dryRun
     );
 
+    $apiPath=APP_ROOT.\ServiceDesk\Security\ApiTokenStore::RELATIVE_PATH;
+    if(is_file($apiPath)||is_link($apiPath)) {
+        $result['api_credentials']=(new \ServiceDesk\Security\ApiTokenStore($apiPath,$dryRun))->cleanup($dryRun);
+    }
+
     echo $dryRun
         ? "Mode: DRY RUN\n"
         : "Mode: APPLY\n";

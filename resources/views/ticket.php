@@ -1,5 +1,5 @@
 <?php $ticket=$data['ticket']; $id=(int)$ticket['id']; $historical=$data['historical']??false; ?>
-<section class="welcome sd-dashboard sd-admin-users sd-ticket-page" <?= $historical?'':'data-conversation' ?> data-read-message="<?= (int)($data['read_message']??0) ?>" data-read-event="<?= (int)($data['read_event']??0) ?>" data-message-gap="<?= (int)($data['message_gap']??0) ?>" data-event-gap="<?= (int)($data['event_gap']??0) ?>" data-ticket-id="<?= $id ?>" data-revision="<?= (int)$ticket['revision'] ?>" data-state-key="<?= e($data['state_key']) ?>" data-csrf="<?= e($data['csrf']) ?>" data-user-id="<?= (int)$data['actor']['id'] ?>" data-can-reply="<?= $data['actions']['reply']?'1':'0' ?>">
+<section class="welcome sd-dashboard sd-admin-users sd-ticket-page" <?= $historical?'':'data-conversation' ?> data-read-message="<?= (int)($data['read_message']??0) ?>" data-read-event="<?= (int)($data['read_event']??0) ?>" data-message-gap="<?= (int)($data['message_gap']??0) ?>" data-event-gap="<?= (int)($data['event_gap']??0) ?>" data-ticket-id="<?= $id ?>" data-revision="<?= (int)$ticket['revision'] ?>" data-state-key="<?= e($data['state_key']) ?>" data-csrf="<?= e($data['csrf']) ?>" data-user-id="<?= (int)$data['actor']['id'] ?>" data-author-id="<?= (int)$ticket['author_id'] ?>" data-can-reply="<?= $data['actions']['reply']?'1':'0' ?>">
     <h1>#<?= sprintf('%06d',$id) ?> — <?= e($ticket['subject']) ?></h1>
     <nav class="sd-security-nav"><a class="sd-button sd-button-secondary" href="/tickets">К списку заявок</a><?php if($navigation===null): ?><a class="sd-button sd-button-secondary" href="/">Личный кабинет</a><?php endif; ?></nav>
     <dl class="sd-info-grid sd-ticket-meta">
@@ -10,12 +10,20 @@
         <div><dt>Создана</dt><dd><?= e(date('d.m.Y H:i:s',(int)$ticket['created_at'])) ?></dd></div>
         <div><dt>Обновлена</dt><dd data-ticket-updated><?= e(date('d.m.Y H:i:s',(int)$ticket['updated_at'])) ?></dd></div>
     </dl>
+    <?php if(!empty($data['client_metadata'])): ?>
+    <details class="sd-ticket-client-context"><summary>Дополнительные сведения</summary>
+        <p><small>Данные переданы клиентом и не подтверждают личность пользователя.</small></p>
+        <dl class="sd-info-grid sd-ticket-meta">
+        <?php foreach($data['client_metadata'] as $key=>$value): ?><div><dt><?= e($key) ?></dt><dd><?= e($value) ?></dd></div><?php endforeach; ?>
+        </dl>
+    </details>
+    <?php endif; ?>
     <?php if($historical): ?><p><a class="sd-button sd-button-secondary" href="/tickets/view?id=<?= $id ?>">К последним сообщениям и событиям</a></p><?php endif; ?>
     <h2>Переписка</h2>
     <?php if(!empty($data['message_before'])): ?><p><a data-older-messages class="sd-button sd-button-secondary" href="/tickets/view?id=<?= $id ?>&amp;before_message=<?= (int)$data['message_before'] ?>">Предыдущие сообщения</a><?php if(!$historical&&!empty($data['message_gap'])): ?> <small data-message-gap-note>Есть более ранние непрочитанные сообщения.</small><?php endif; ?></p><?php endif; ?>
     <p class="sd-connection" data-chat-status role="status"></p>
     <div data-chat-messages class="sd-chat-messages">
-    <?php foreach($data['messages'] as $m): ?><article class="sd-ticket-message<?= (int)$m['author_id']===(int)$data['actor']['id']?' sd-message-own':'' ?>" data-message-id="<?= (int)$m['id'] ?>"><header><strong><?= e($m['author_name_snapshot']) ?></strong> · <?= e($t('role.'.$m['author_role_snapshot'])) ?> · <?= e(date('d.m.Y H:i:s',(int)$m['created_at'])) ?></header><div class="sd-ticket-text"><?= e($m['body']) ?></div><?php if(!empty($m['attachments'])): ?><ul class="sd-attachments"><?php foreach($m['attachments'] as $a): ?><li class="sd-file-card"><a href="/tickets/attachment?id=<?= e((string)$a['id']) ?>"><?= e($a['original_name']) ?></a> <small><?= e(number_format($a['size_bytes']/1048576,2,',',' ')) ?> МиБ</small></li><?php endforeach; ?></ul><?php endif; ?></article><?php endforeach; ?>
+    <?php foreach($data['messages'] as $m): ?><article class="sd-ticket-message<?= ((int)$m['author_id']===(int)$ticket['author_id'])===((int)$data['actor']['id']===(int)$ticket['author_id'])?' sd-message-own':'' ?>" data-message-id="<?= (int)$m['id'] ?>"><header><strong><?= e($m['author_name_snapshot']) ?></strong> · <?= e($t('role.'.$m['author_role_snapshot'])) ?> · <?= e(date('d.m.Y H:i:s',(int)$m['created_at'])) ?></header><div class="sd-ticket-text"><?= e($m['body']) ?></div><?php if(!empty($m['attachments'])): ?><ul class="sd-attachments"><?php foreach($m['attachments'] as $a): ?><li class="sd-file-card"><a href="/tickets/attachment?id=<?= e((string)$a['id']) ?>"><?= e($a['original_name']) ?></a> <small><?= e(number_format($a['size_bytes']/1048576,2,',',' ')) ?> МиБ</small></li><?php endforeach; ?></ul><?php endif; ?></article><?php endforeach; ?>
     </div>
     <?php if(!$historical&&$data['actions']['reply']): ?>
     <form class="sd-form sd-chat-reply" action="/tickets/reply" method="post" enctype="multipart/form-data" data-reply-form>

@@ -6,6 +6,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); return; }
 final class InstanceCheckError extends RuntimeException {}
 try {
     if (PHP_VERSION_ID < 80400) { throw new InstanceCheckError('PHP 8.4+ required.'); }
+    if (!extension_loaded('tokenizer') || !function_exists('token_get_all')) { throw new InstanceCheckError('Missing PHP CLI dependency: tokenizer (token_get_all).'); }
     foreach (['pdo_sqlite','mbstring','sodium','openssl','session','fileinfo','filter','ctype'] as $extension) {
         if (!extension_loaded($extension)) { throw new InstanceCheckError('Missing PHP extension: '.$extension); }
     }
@@ -40,12 +41,18 @@ try {
     $cipher = ServiceDesk\Security\SecretCipher::fromFile(APP_ROOT.'/config/totp.key');
     if ($argv[1] === 'config') { echo "PASS: config, runtime directories and key\n"; exit(0); }
     $db = ServiceDesk\Database\Database::connect($c['database']);
+    ServiceDesk\Services\InvitationService::readMaxDays($db);
+    ServiceDesk\Services\ApiSettings::readFrom($db);
     $m = new ServiceDesk\Database\Migrator($db,APP_ROOT.'/database/migrations');
     if (in_array('pending',$m->status(),true) || $db->query('PRAGMA integrity_check')->fetchAll(PDO::FETCH_COLUMN)!==['ok'] || $db->query('PRAGMA foreign_key_check')->fetchAll()) {
         throw new InstanceCheckError('Database verification failed.');
     }
-    if (!(int)$db->query("SELECT count(*) FROM users WHERE role='admin' AND is_active=1")->fetchColumn()) {
+    if (!(int)$db->query("SELECT count(*) FROM users WHERE role='admin' AND is_active=1 AND password_hash<>'!ad-managed'")->fetchColumn()) {
         throw new InstanceCheckError('No active administrator.');
+    }
+    if ($db->query("SELECT 1 FROM ad_identities a JOIN users u ON a.user_id=u.id WHERE u.password_hash<>'!ad-managed' OR u.must_change_password<>0 LIMIT 1")->fetchColumn() || $db->query("SELECT 1 FROM users u WHERE u.password_hash='!ad-managed' AND NOT EXISTS (SELECT 1 FROM ad_identities a WHERE a.user_id=u.id) LIMIT 1")->fetchColumn()) throw new InstanceCheckError('Invalid AD identity state.');
+    foreach ($db->query('SELECT domain_guid,object_guid,directory_login,credential_epoch,directory_denied FROM ad_identities') as $row) {
+        if ((!is_int($row['directory_denied']) || $row['directory_denied']<0) || !ServiceDesk\Security\AdConfig::guid($row['domain_guid']) || !ServiceDesk\Security\AdConfig::guid($row['object_guid']) || !preg_match('/\A[1-9][0-9]{0,18}\z/',$row['credential_epoch']) || substr_count($row['directory_login'],'@')!==1 || preg_match('/[\x00-\x1f\x7f]/',$row['directory_login'])) throw new InstanceCheckError('Invalid AD identity metadata.');
     }
     $count=0;
     foreach ($db->query('SELECT user_id,secret_ciphertext FROM user_totp') as $row) {
